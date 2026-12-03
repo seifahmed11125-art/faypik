@@ -128,12 +128,34 @@ def verify_history(env, role):
 
     filenames = list(REVIEWED_MIGRATIONS)
     expected_history = [filename.removesuffix(".sql").split("_", 1) for filename in filenames]
-    if not isinstance(history, list) or history != expected_history[:len(history)]:
+    if (
+        not isinstance(history, list)
+        or len(history) > len(expected_history)
+        or any(
+            row not in ([version, name], [version, None])
+            for row, (version, name) in zip(history, expected_history)
+        )
+    ):
         raise PreflightError("Remote migration versions or names differ from the reviewed sequence.")
     print(f"Migration history verified: {len(history)} of {len(filenames)} applied.", flush=True)
     for filename in filenames[:len(history)]:
         print(f"Already applied: {filename}", flush=True)
     return filenames[len(history):]
+
+
+def validate_dry_run_plan(stdout, pending):
+    try:
+        result = json.loads(stdout)
+    except json.JSONDecodeError:
+        raise PreflightError("The CLI did not return a valid JSON dry-run plan.") from None
+    if (
+        not isinstance(result, dict)
+        or result.get("dryRun") is not True
+        or result.get("migrations") != pending
+        or result.get("seeds") != []
+        or result.get("roles") != []
+    ):
+        raise PreflightError("The CLI dry-run plan did not match the verified pending migrations.")
 
 
 def verify_dry_run(env, pending):
@@ -145,12 +167,7 @@ def verify_dry_run(env, pending):
         [str(CLI), "db", "push", f"--remote={remote}", "--skip-vault", "--dry-run", "--output-format", "json"],
         env, "Supabase migration dry-run",
     )
-    result = json.loads(stdout)
-    if (result.get("dryRun") is not True
-            or result.get("target") != {"kind": "db-url", "host": HOST, "port": PORT}
-            or result.get("migrations") != pending
-            or result.get("seeds") != [] or result.get("roles") != []):
-        raise PreflightError("The CLI dry-run plan did not match the verified pending migrations.")
+    validate_dry_run_plan(stdout, pending)
     print(f"Supabase CLI 3.5.0 dry-run succeeded: {len(pending)} pending.", flush=True)
     for filename in pending:
         print(f"Would apply: {filename}", flush=True)

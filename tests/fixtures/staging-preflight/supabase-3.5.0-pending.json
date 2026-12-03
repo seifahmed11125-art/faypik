@@ -1,0 +1,1 @@
+{"upToDate":false,"dryRun":true,"migrations":["20261202000000_workspace_foundation.sql","20261202010000_generation_beta.sql","20261203000000_commercial.sql","20261203010000_creative_workspace.sql","20261203020000_runtime_user_identities.sql"],"seeds":[],"roles":[],"message":"Finished supabase db push.","target":{"kind":"db-url","host":"localhost","port":58187}}
