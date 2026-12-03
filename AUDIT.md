@@ -17,6 +17,12 @@ Baseline `02ce543` is preserved under `v0.8.0` and in a verified backup ZIP and 
 | Private preview | Review-only site | Explore UI and guest drafts. Authentication, queue execution, uploads and billing are disabled on the preview site. |
 | Production infrastructure | Configuration only | GitHub remote, hosting, public DNS, backups/restore, monitoring and approved launch gates remain open. |
 
+## Staging database security
+
+- Migration `20261203020000_runtime_user_identities.sql` adds the private, PostgreSQL-owned identity view used by the admin overview. It exposes only the Auth UUID, email and confirmation timestamp. The view reads with its owner's permissions, and the runtime group receives only SELECT. The application database login has no direct Auth schema or table access.
+- The runtime setup rejects a login-enabled, elevated, owning or improperly inherited `faypik_runtime` group. The server uses its separate LOGIN for the existing workspace-scoped SQL. The group's policies grant the server access across workspaces for the operations in its ACLs, so route authorization and workspace filters remain necessary.
+- Administration still requires a confirmed staff account at AAL2. The public PostgREST interface retains the existing grants and membership RLS, and the provisioning RPC requires a confirmed account. Direct operations granted to `authenticated` use membership and JWT identity at AAL1. Making MFA mandatory for those direct operations would require a separate policy decision and verification before advertising that guarantee. Keep `private` out of the exposed schemas.
+
 ## Release phases
 
 1. Launch only verified FLUX text-to-image and private projects, files, credits and Paymob when licenses, costs, operations and merchant tests have passed. Prioritize a limited cohort.

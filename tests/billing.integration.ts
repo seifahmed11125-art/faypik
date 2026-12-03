@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { reconcilePayment } from "../lib/server/billing";
 import { database } from "../lib/server/db";
 import { entitlement } from "../lib/server/entitlements";
@@ -35,24 +35,26 @@ async function run() {
     do $roles$ begin
       if not exists (select from pg_roles where rolname='anon') then create role anon; end if;
       if not exists (select from pg_roles where rolname='authenticated') then create role authenticated; end if;
+      if not exists (select from pg_roles where rolname='service_role') then create role service_role; end if;
     end $roles$;
     create schema auth;
     create schema storage;
-    create table auth.users(id uuid primary key,email_confirmed_at timestamptz);
+    create table auth.users(id uuid primary key,email_confirmed_at timestamptz,email text);
     create function auth.uid() returns uuid language sql stable as $$
       select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid
     $$;
     create table storage.buckets(id text primary key,name text not null,public boolean,file_size_limit bigint,allowed_mime_types text[]);
   `);
-  for (const name of ["20261202000000_workspace_foundation.sql", "20261202010000_generation_beta.sql", "20261203000000_commercial.sql", "20261203010000_creative_workspace.sql"]) {
-    await db.unsafe(await readFile("supabase/migrations/" + name, "utf8"));
+  const migrations = "supabase/migrations";
+  for (const name of (await readdir(migrations)).filter((name) => name.endsWith(".sql")).sort()) {
+    await db.unsafe(await readFile(`${migrations}/${name}`, "utf8"));
   }
   await assert.rejects(() => db.begin(async (tx) => {
     await tx`set local role authenticated`;
     await tx`select * from private.billing_orders`;
   }), { code: "42501" });
   const owner = crypto.randomUUID();
-  await db`insert into auth.users values (${owner},now())`;
+  await db`insert into auth.users (id, email_confirmed_at) values (${owner},now())`;
   const [{ id: workspace }] = await db<{ id: string }[]>`insert into public.workspaces(name,owner_id)
     values ('Billing isolated test',${owner}) returning id`;
   const [{ id: pack }] = await db<{ id: string }[]>`insert into private.billing_offers

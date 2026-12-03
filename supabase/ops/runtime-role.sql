@@ -1,16 +1,56 @@
 -- Apply as migration administrator after the app migrations. Create the LOGIN role separately.
-do $$ begin
-  if not exists (select from pg_roles where rolname = 'faypik_runtime') then
-    create role faypik_runtime nologin;
-  end if;
-end $$;
+begin;
 
-grant usage on schema public, private, auth to faypik_runtime;
-grant select (id,email,email_confirmed_at) on auth.users to faypik_runtime;
+do $runtime$
+declare
+  runtime_role pg_roles%rowtype;
+begin
+  if not exists (select from pg_roles where rolname = 'faypik_runtime') then
+    create role faypik_runtime nologin nosuperuser nocreatedb nocreaterole noreplication nobypassrls;
+  end if;
+
+  select * into strict runtime_role from pg_roles where rolname = 'faypik_runtime';
+  if runtime_role.rolcanlogin or runtime_role.rolsuper or runtime_role.rolcreatedb
+    or runtime_role.rolcreaterole or runtime_role.rolreplication or runtime_role.rolbypassrls
+    or exists (select from pg_auth_members where member = runtime_role.oid)
+    or exists (
+      select from pg_shdepend
+      where refclassid = 'pg_authid'::regclass and refobjid = runtime_role.oid and deptype = 'o'
+    )
+    or pg_has_role('anon', runtime_role.oid, 'MEMBER')
+    or pg_has_role('authenticated', runtime_role.oid, 'MEMBER')
+    or pg_has_role('authenticator', runtime_role.oid, 'MEMBER')
+    or pg_has_role('service_role', runtime_role.oid, 'MEMBER') then
+    raise exception 'faypik_runtime must be an unprivileged, non-owning server group';
+  end if;
+
+  -- Remove the previous Auth grants on installations where they took effect.
+  if has_any_column_privilege(runtime_role.oid, 'auth.users', 'SELECT') then
+    revoke select (id, email, email_confirmed_at) on auth.users from faypik_runtime;
+  end if;
+  if has_schema_privilege(runtime_role.oid, 'auth', 'USAGE') then
+    revoke usage on schema auth from faypik_runtime;
+  end if;
+  if has_schema_privilege(runtime_role.oid, 'auth', 'USAGE')
+    or has_any_column_privilege(runtime_role.oid, 'auth.users', 'SELECT') then
+    raise exception 'Remove direct Auth access from faypik_runtime before provisioning it';
+  end if;
+end;
+$runtime$;
+
+grant usage on schema public, private to faypik_runtime;
+revoke all on private.runtime_user_identities from faypik_runtime;
+grant select on private.runtime_user_identities to faypik_runtime;
+
 grant select on public.workspaces to faypik_runtime;
-grant select, insert on public.projects to faypik_runtime;
+revoke insert on public.projects from faypik_runtime;
+grant select on public.projects to faypik_runtime;
+grant insert (workspace_id, author_id, name) on public.projects to faypik_runtime;
 grant update (name, archived_at) on public.projects to faypik_runtime;
-grant select, insert, update, delete on public.assets to faypik_runtime;
+revoke insert, update on public.assets from faypik_runtime;
+grant select, delete on public.assets to faypik_runtime;
+grant insert (id, workspace_id, object_key, mime_type, byte_size, display_name, upload_state) on public.assets to faypik_runtime;
+grant update (upload_state, hidden_at) on public.assets to faypik_runtime;
 
 grant select on private.commercial_plans, private.billing_offers, private.staff to faypik_runtime;
 grant select, insert, update on private.commercial_accounts, private.generation_accounts,
@@ -45,3 +85,5 @@ begin
   end loop;
 end;
 $policy$;
+
+commit;

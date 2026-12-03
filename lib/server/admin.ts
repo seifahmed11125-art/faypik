@@ -19,13 +19,14 @@ export async function admin() {
 export async function overview() {
   const db = database();
   const [totals, workspaces, subscriptions, files, revenue, jobs, audit, orders, recentUsage, pricing, deletionRequests] = await Promise.all([
-    db`select (select count(*)::integer from auth.users where email_confirmed_at is not null) as users,
+    db`select (select count(*)::integer from private.runtime_user_identities where email_confirmed_at is not null) as users,
       (select count(*)::integer from private.billing_subscriptions where environment = 'live' and state in ('active','canceled')
         and paid_through > now()) as subscribers,
       (select count(*)::integer from public.assets where upload_state = 'ready') as files`,
     db`select w.id, u.email, u.email_confirmed_at, w.created_at,
       coalesce(a.generation_paused,false) as paused, coalesce(a.billing_hold,false) as billing_hold
-      from public.workspaces w join auth.users u on u.id = w.owner_id left join private.commercial_accounts a on a.workspace_id = w.id
+      from public.workspaces w join private.runtime_user_identities u on u.id = w.owner_id
+      left join private.commercial_accounts a on a.workspace_id = w.id
       order by w.created_at desc limit 50`,
     db`select id,workspace_id,environment,plan_id,state,paid_through,cancel_requested_at
       from private.billing_subscriptions order by updated_at desc limit 30`,
@@ -46,7 +47,7 @@ export async function overview() {
     db`select id,model_id,credits,maximum_microusd,enabled,verified_at from private.generation_prices
       order by verified_at desc,id desc limit 30`,
     db`select d.workspace_id,d.requested_at,u.email from private.account_privacy_requests d
-      join auth.users u on u.id = d.user_id where d.state = 'requested' order by d.requested_at limit 50`,
+      join private.runtime_user_identities u on u.id = d.user_id where d.state = 'requested' order by d.requested_at limit 50`,
   ]);
   const availability = await Promise.all((Object.keys(models) as ModelId[]).map(async (id) => {
     try { await approvedPrice(id, "live"); return { id, ready: true }; }

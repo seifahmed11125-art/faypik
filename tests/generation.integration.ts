@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { setTimeout } from "node:timers/promises";
 import { database } from "../lib/server/db";
@@ -37,11 +37,12 @@ async function seed() {
     do $roles$ begin
       if not exists (select from pg_roles where rolname = 'anon') then create role anon; end if;
       if not exists (select from pg_roles where rolname = 'authenticated') then create role authenticated; end if;
+      if not exists (select from pg_roles where rolname = 'service_role') then create role service_role; end if;
     end $roles$;
     create schema auth;
     grant usage on schema auth to authenticated;
     create schema storage;
-    create table auth.users (id uuid primary key, email_confirmed_at timestamptz);
+    create table auth.users (id uuid primary key, email_confirmed_at timestamptz, email text);
     create function auth.uid() returns uuid language sql stable as $$
       select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
     $$;
@@ -49,14 +50,15 @@ async function seed() {
       id text primary key, name text not null, public boolean, file_size_limit bigint, allowed_mime_types text[]
     );
   `);
-  for (const name of ["20261202000000_workspace_foundation.sql", "20261202010000_generation_beta.sql", "20261203000000_commercial.sql", "20261203010000_creative_workspace.sql"]) {
-    await db.unsafe(await readFile(`supabase/migrations/${name}`, "utf8"));
+  const migrations = "supabase/migrations";
+  for (const name of (await readdir(migrations)).filter((name) => name.endsWith(".sql")).sort()) {
+    await db.unsafe(await readFile(`${migrations}/${name}`, "utf8"));
   }
 }
 
 async function owner(): Promise<Scope> {
   const userId = crypto.randomUUID();
-  await db`insert into auth.users values (${userId}, now())`;
+  await db`insert into auth.users (id, email_confirmed_at) values (${userId}, now())`;
   return db.begin(async (tx) => {
     await tx`set local role authenticated`;
     await tx`select set_config('request.jwt.claim.sub', ${userId}, true)`;

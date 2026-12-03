@@ -35,12 +35,46 @@ When using an existing private repository, set its exact HTTPS URL as origin and
 
 ## 2. Configure staging
 
-1. Start local Supabase or provision a separate staging project after approval. Apply the SQL migrations in timestamp order. In local development use `npx supabase start` and `npx supabase migration up --local`. For managed staging, link the exact staging project reference then review and explicitly run `npx supabase db push`.
+1. Start a fresh local Supabase stack with `npx supabase start`. For the managed staging change, follow the reviewed procedure below after approval. Keep automatic Data API grants off, expose `public` for the provisioning RPC, and keep `private` outside the Data API.
 2. Set the exact site origin and allowlist `<origin>/auth/confirm` in Supabase Auth. Enable email confirmation. Copy `supabase/templates/confirm.html` and `recovery.html` into the matching managed templates. Configure authenticated SMTP and verify SPF, DKIM and DMARC for the sending domain.
-3. Review and apply `supabase/ops/runtime-role.sql` with the migration role. Create a separate LOGIN role with a strong password in your secure operator session, grant `faypik_runtime` to it, and store its TLS connection string as `FAYPIK_DATABASE_URL`. Run the role probe and verify its permissions against staging. Use neither the migration user nor a browser key for app SQL.
+3. Once all five migrations are recorded, apply `supabase/ops/runtime-role.sql` as the staging database administrator. It provisions the NOLOGIN group and grants SELECT on the three-column identity view. Provision a separate unprivileged LOGIN that inherits only `faypik_runtime`. Set its password through a trusted operator session, for example using psql's interactive `\password faypik_app_staging`. Store its TLS connection string server-side as `FAYPIK_DATABASE_URL` and set `FAYPIK_DATABASE_TLS=require`. Verify effective role flags, ownership, identity-view read access, and denial of direct `auth.users` access before using the application.
 4. Keep the asset buckets private. The worker and file API need a server-side Supabase service key. Review bucket limits, object access and retention. Private downloads receive short-lived bearer URLs, so previous links remain usable until expiration.
 5. Sign up a staff member and confirm their email. Use SQL as operator to insert their confirmed Auth UUID into `private.staff(user_id, role)` with role `admin`. In **Account**, enroll TOTP and verify it. Reopen Account to verify subsequent sessions before using `/en/admin` or `/ar/admin`. A database migration identity is not the staff UI identity.
 6. Configure no-charge sandbox jobs on a development process if testing local rendering. To test Paymob, use HTTPS staging, **Paymob-issued test keys and test integrations**, and an isolated staging database. Staging checkout calls the real merchant test API. A signed callback and an authenticated transaction read must agree before access is granted. Follow the checkpoint list below.
+
+### Apply staging migrations after approval
+
+Use the pinned Supabase CLI 3.5.0 with the exact target `fqtnogjbfuvktelmtfwj`. Get the project-specific PostgreSQL host and username in the Supabase Connect panel. Use verified TLS on port 5432 via the direct connection or the exact session-pooler endpoint. Store the short-lived operator connection string as a secure runtime secret called `FAYPIK_STAGING_MIGRATION_DB_URL` in an approved executor with PostgreSQL network access. Keep the connection string out of terminal output, CI logs, configuration files and chat. The CLI accepts a PostgreSQL URL directly. The migration connection and application runtime connection have separate credentials.
+
+Run the preview in an approved operator session, verify the target and all five versions, then repeat without `--dry-run` after the operator approves the change.
+
+```sh
+npx --no-install supabase db push --remote="$FAYPIK_STAGING_MIGRATION_DB_URL" --skip-vault --dry-run
+```
+
+The current Codex Cloud task reaches the existing read-only Supabase MCP server. Direct PostgreSQL name resolution failed for `db.fqtnogjbfuvktelmtfwj.supabase.co` in this task. Verify an approved PostgreSQL route from the chosen executor before binding migration credentials there. The read-only HTTP binding is `FAYPIK_STAGING_SUPABASE_ACCESS_TOKEN` with the current environment variable target `Enviromnet`. Keep that connection available for baseline and post-change inspection.
+
+### Temporary MCP fallback for the five migrations
+
+MCP `apply_migration` takes a name and SQL and assigns its own server version. **Stop before the first write unless a staging operator has verified an approved PostgreSQL connection and can reconcile the recorded versions in the same change window.** Approve the migration writes and the history reconciliation explicitly. Keep the original files and release tags. If a verified PostgreSQL route is already available, the CLI workflow above preserves the repository versions directly.
+
+1. Start from the reviewed `v0.9.1` checkout. Resolve the project with `get_project_url` on the read-only MCP connection, then use `list_migrations` and `list_tables` to confirm the expected baseline of no app tables and no migration entries. Check for existing bucket IDs that would collide. Stop if staging differs. Record the commit, project reference, operator, baseline and the filename and SHA-256 of each approved SQL file in the deployment log.
+2. When ready to execute, create a separate scoped Supabase PAT with the shortest available lifetime, limited to `faypik-staging` and **Migrations → Read and write**. Bind it as the HTTP Secret and environment variable `FAYPIK_STAGING_SUPABASE_MIGRATION_TOKEN`, restricted to `mcp.supabase.com`. Use a separate MCP connection at `https://mcp.supabase.com/mcp?project_ref=fqtnogjbfuvktelmtfwj&read_only=false&features=database`. Keep destructive SQL confirmations enabled and keep using the original read-only connection for all inspections.
+3. Call `apply_migration` once per file, with the full filename stem as `name` and the unchanged SQL as `query`, in this order:
+
+   1. `20261202000000_workspace_foundation.sql`
+   2. `20261202010000_generation_beta.sql`
+   3. `20261203000000_commercial.sql`
+   4. `20261203010000_creative_workspace.sql`
+   5. `20261203020000_runtime_user_identities.sql`
+
+   After each call, verify exactly one new history entry through read-only MCP. Record the server version and name alongside the repository version and checksum, and advance only when the expected schema changes and the history entry agree. On timeout, partial execution or any discrepancy, stop and inspect the schema and the ledger before deciding whether any retry is safe.
+
+4. With the five mappings preserved, revoke the temporary PAT in Supabase, remove its Codex Cloud HTTP binding and remove the write connection. Do this on failure as well as on completion. Verify the read-only connection still works.
+5. Before a CLI push or application rollout, have the approved operator compare the stored statements and schema to the checked-out files. Keep a copy of the old history and the mapping in the deployment log. Use `supabase migration repair --remote="$FAYPIK_STAGING_MIGRATION_DB_URL" --status applied <local-version>` and the same command with `--status reverted <MCP-version>` for each verified mismatch. These commands adjust history only. Stop if any mapping cannot be proved or repaired. Verify that the ledger contains the five canonical versions and the CLI push preview is empty.
+6. Apply `supabase/ops/runtime-role.sql` separately as the approved database administrator. Set up the restricted application LOGIN and check that it can read the view and cannot read `auth.users`. Verify 22 RLS-enabled tables, the three-column view and its owner, both private buckets, the RPC and membership boundaries, staff AAL2 access and cross-account denial with approved test identities. Keep live generation, payments and backup scheduling disabled.
+
+[Supabase migration workflow](https://supabase.com/docs/guides/deployment/database-migrations) · [Scoped token permissions for MCP](https://supabase.com/docs/guides/platform/personal-access-tokens#mcp-tools) · [Supabase PostgreSQL connection options](https://supabase.com/docs/guides/database/connecting-to-postgres)
 
 ## 3. Configure plans, prices and limits
 
@@ -89,7 +123,7 @@ The manual backup template is stored at `.github/workflow-templates/backups.yml`
 
 ## v0.9 release gates
 
-- Apply `20261203010000_creative_workspace.sql` after the v0.8 migrations and reapply `supabase/ops/runtime-role.sql`. Verify a real scoped runtime connection after updating grants and policies. Keep GitHub, Render, Supabase and vendor production credentials isolated from local and staging.
+- Apply the creative workspace migration and the following identity-view migration before reapplying `supabase/ops/runtime-role.sql`. Verify a real scoped runtime connection after updating grants and policies. Keep GitHub, Render, Supabase and vendor production credentials isolated from local and staging.
 - Use the existing task-completion and provider reconciliation processes. Configure `FAYPIK_LIVE_DAILY_MAX_MICROUSD`, optional `FAYPIK_LIVE_MONTHLY_MAX_MICROUSD` and an independent fal-side control. Provision the vendor permission record before recording a price revision. In Administration enter the USD microdollar ceiling, customer credits and confirmed enablement. Seven-day expiry remains fail-closed. A disabled revision overrides old approval settings. Existing FLUX/Wan environment approvals remain a migration bridge. BiRefNet, AuraSR and FLUX edit require a database revision. `FAYPIK_PROVIDER_DISPATCH_PAUSED=true` stops new outbound dispatch and still allows tracking already-submitted jobs when live mode stays enabled. Roll flags to both web and workers, let in-flight requests reconcile, and verify with staging before relying on the pause.
 - Site preview is review-only and uses no production backend. Use the local sandbox for media fixtures. For a controlled launch, confirm current [provider terms and pricing](AI_PROVIDERS.md), verify output safety, accepted limits, actual provider IDs/charges, and data transfer and retention terms. Record the expected allowlist and disable automatic provider refills.
 - Pending account-level deletion requests are visible to an MFA-authenticated admin. Maintain a separate authorized ticket and verify associated Paymob orders and renewals; revoke access and reconcile in-flight jobs before any destructive work. Apply a signed retention policy, preserve required payment/tax records, purge private objects and applicable personal data, and verify backup expiry. Record fulfillment only after checking the result. Do not delete a Supabase identity directly while its workspace still owns objects or requires retained bookkeeping. The product captures requests and authenticated JSON exports. Automated erasure and a combined media archive still need implementation.
