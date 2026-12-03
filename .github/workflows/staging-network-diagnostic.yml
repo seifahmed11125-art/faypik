@@ -53,17 +53,16 @@ jobs:
                   continue
               seen.add(key)
 
-              connection = socket.socket(family, socktype, proto)
               try:
-                  connection.settimeout(timeout_seconds)
-                  connection.connect(sockaddr)
+                  with socket.socket(family, socktype, proto) as connection:
+                      connection.settimeout(timeout_seconds)
+                      connection.connect(sockaddr)
+              except OSError as error:
+                  last_error = error
+              else:
                   print("TCP_5432=success")
                   print("POSTGRES_PROTOCOL_DATA_SENT=no")
                   sys.exit(0)
-              except OSError as error:
-                  last_error = error
-              finally:
-                  connection.close()
 
           print("TCP_5432=failed")
           if last_error is not None:
