@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { billingTermsVersion, money, tiers, type Offer, type Tier } from "../lib/commerce";
+import { models, type ModelId } from "../lib/generation";
 import { href, pick, type Locale } from "../lib/routes";
 import { PageHeading } from "./shell";
 
@@ -14,6 +15,8 @@ const issueLabels: Record<string, readonly [string,string]> = {
   configuration_required: ["This service is awaiting configuration.", "الخدمة في انتظار الإعداد."],
   checkout_disabled: ["Checkout is currently closed.", "الدفع مغلق حاليًا."],
   subscription_exists: ["A subscription or checkout is already open for this workspace.", "عندك اشتراك أو طلب دفع مفتوح."],
+  close_billing_first: ["Cancel renewal and resolve open checkouts before requesting deletion.", "أوقف التجديد وسوّي طلبات الدفع المفتوحة قبل طلب الحذف."],
+  file_in_use: ["A generation request is using this reference.", "فيه طلب توليد بيستخدم الصورة المرجعية دي."],
   credentials_invalid: ["Check your credentials and confirm your email.", "راجع بيانات الدخول وأكّد بريدك."],
   invalid_request: ["Check the form and try again.", "راجع البيانات وجرّب تاني."],
   rate_limited: ["Too many requests. Try again later.", "طلبات كثيرة. جرّب لاحقًا."],
@@ -205,8 +208,67 @@ export function Account({ locale }: { locale: Locale }) {
             })}>{t("Set up two-factor verification", "فعّل التحقق الثنائي")}</button>}
         </section>
       </div>
+      <AccountPrivacy key={account.data.email} locale={locale} />
     </>}
   </>;
+}
+
+function AccountPrivacy({ locale }: { locale: Locale }) {
+  const t = (en: string, ar: string) => pick(locale, en, ar);
+  const change = useMutation();
+  const [requested, setRequested] = useState<string | null>();
+  const [showRequest, setShowRequest] = useState(false);
+  const load = useCallback(async (signal: AbortSignal) => {
+    try {
+      const value = await call<{ requestedAt: string | null }>("/api/account", { action: "privacy-status" });
+      if (!signal.aborted) setRequested(value.requestedAt);
+    } catch { /* Account features remain available when privacy data requires MFA. */ }
+  }, []);
+  useEffect(() => {
+    const controller = new AbortController();
+    queueMicrotask(() => { if (!controller.signal.aborted) void load(controller.signal); });
+    return () => controller.abort();
+  }, [load]);
+  return <section className="panel section form-stack">
+    <h2>{t("Your data", "بياناتك")}</h2>
+    <Feedback locale={locale} error={change.error} message={change.message} />
+    <p>{t("Export your account data as JSON. Download media from Files and generation history.",
+      "نزّل بيانات حسابك بصيغة JSON. الصور والفيديوهات تقدر تنزّلها من الملفات وسجل التوليد.")}</p>
+    <div className="card-actions">
+      <button type="button" className="button secondary" disabled={change.busy} onClick={() => void change.act(async () => {
+        const response = await fetch("/api/account/export", { method: "POST" });
+        if (!response.ok) throw new Error((await response.json()).error);
+        const url = URL.createObjectURL(await response.blob());
+        const link = document.createElement("a");
+        link.href = url; link.download = "faypik-account.json";
+        link.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      })}>{t("Export account data", "نزّل بيانات الحساب")}</button>
+      <button type="button" className="button secondary" onClick={() => setShowRequest(!showRequest)}>
+        {requested ? t("Withdraw deletion request", "اسحب طلب الحذف") : t("Request account deletion", "اطلب حذف الحساب")}
+      </button>
+    </div>
+    {requested && <p role="status">{t("Deletion requested. The support team will review it.", "طلب الحذف اتسجل. فريق الدعم هيراجعه.")}</p>}
+    {showRequest && <form className="form-stack" onSubmit={(event) => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const data = new FormData(form);
+      void change.act(async () => {
+        const result = await call<{ requestedAt: string | null }>("/api/account", {
+          ...Object.fromEntries(data), action: requested ? "withdraw-deletion" : "request-deletion",
+        });
+        setRequested(result.requestedAt);
+        form.reset();
+        setShowRequest(false);
+      });
+    }}>
+      <p>{t("New generation and checkout pause while an account deletion request is pending. Billing records may need to be retained.",
+        "التوليد الجديد والدفع بيتوقفوا لحد ما طلب الحذف يتراجع. بعض سجلات الفوترة ممكن نحتاج نحتفظ بيها.")}</p>
+      <label>{t("Current password", "كلمة المرور الحالية")}<input name="password" type="password" autoComplete="current-password" required /></label>
+      <label>{t("Type DELETE to confirm", "اكتب DELETE للتأكيد")}<input name="confirmation" pattern="DELETE" required /></label>
+      <button className="button primary" disabled={change.busy}>{t("Confirm request", "أكّد الطلب")}</button>
+    </form>}
+  </section>;
 }
 
 type Billing = { ready: boolean; environment: "test" | "live" | null; plan?: { id: Tier };
@@ -288,8 +350,9 @@ export function Billing({ locale }: { locale: Locale }) {
 
 export function Files({ locale }: { locale: Locale }) {
   const t = (en: string, ar: string) => pick(locale, en, ar);
-  const data = useRemote<{ ready: boolean; files: { id: string; display_name: string; mime_type: string; byte_size: number }[] }>("/api/files");
+  const data = useRemote<{ ready: boolean; files: { id: string; display_name: string; mime_type: string; byte_size: number; upload_state: string }[] }>("/api/files");
   const change = useMutation();
+  const [deleteId, setDeleteId] = useState<string>();
   function upload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -315,7 +378,19 @@ export function Files({ locale }: { locale: Locale }) {
       {data.data.files.length === 0 && <p className="empty">{t("No files uploaded yet.", "مفيش ملفات مرفوعة لسه.")}</p>}
       <ul className="generation-jobs">{data.data.files.map((file) => <li key={file.id} className="panel generation-job"><div><strong dir="auto">{file.display_name}</strong>
         <p>{Math.ceil(file.byte_size / 1024)} KB · {file.mime_type}</p></div>
-        <a className="button secondary" href={`/api/files/${file.id}`}>{t("Download", "نزّل")}</a></li>)}</ul>
+        <div className="card-actions">
+          {file.upload_state === "ready" && <a className="button secondary" href={`/api/files/${file.id}`}>{t("Download", "نزّل")}</a>}
+          <button type="button" className="button secondary" disabled={change.busy} onClick={() => {
+            if (deleteId !== file.id && file.upload_state === "ready") { setDeleteId(file.id); return; }
+            void change.act(async () => {
+              const response = await fetch(`/api/files/${file.id}`, { method: "DELETE" });
+              await data.reload();
+              if (!response.ok) throw new Error((await response.json()).error);
+              setDeleteId(undefined);
+            });
+          }}>{file.upload_state === "deleting" ? t("Retry removal", "أعد محاولة الحذف")
+            : deleteId === file.id ? t("Confirm file deletion", "أكّد حذف الملف") : t("Delete file", "احذف الملف")}</button>
+        </div></li>)}</ul>
     </>}
   </>;
 }
@@ -326,7 +401,11 @@ type Dashboard = {
   subscriptions: { id: string; environment: string; plan_id: Tier; state: string; paid_through: string }[];
   files: { id: string; display_name: string | null; mime_type: string; hidden_at: string | null }[];
   revenue: { currency: Offer["currency"]; status: string; amount_minor: string; count: number }[];
-  jobs: { model_id: string; mode: string; state: string; count: number; ceiling_microusd: string; verified_microusd: string | null }[];
+  jobs: { model_id: string; mode: string; state: string; count: number; ceiling_microusd: string; verified_microusd: string | null; consumed_credits: string }[];
+  availability: { id: ModelId; ready: boolean }[];
+  pricing: { id: string; model_id: ModelId; credits: number; maximum_microusd: number; enabled: boolean; verified_at: string }[];
+  deletionRequests: { workspace_id: string; requested_at: string; email: string }[];
+  dispatchPaused: boolean;
   audit: { action: string; created_at: string }[];
   recentUsage: { id: string; provider_request_id: string; provider_billable_units: string | null; verified_cost_microusd: number | null }[];
   orders: { id: string; environment: string; status: string; kind: string; amount_minor: number; currency: Offer["currency"] }[];
@@ -380,8 +459,37 @@ export function Admin({ locale }: { locale: Locale }) {
           {item.hidden_at ? t("Restore download", "أعد إتاحة التنزيل") : t("Hide file", "أخفِ الملف")}</button></div>)}</Report>
       <Report title={t("Payment totals · 30 days", "المدفوعات · آخر ٣٠ يومًا")}>{data.revenue.map((item) => <p key={item.currency + item.status}>
         {money(Number(item.amount_minor), item.currency, locale)} · {item.status} · {item.count}</p>)}</Report>
+      <Report title={t("Model prices and dispatch", "أسعار النماذج والتحكم في الإرسال")}>
+        <p>{data.dispatchPaused ? t("Outbound dispatch is paused.", "إرسال الطلبات للمزود متوقف.")
+          : t("Model readiness depends on an approved price and live deployment settings.", "جاهزية النموذج تعتمد على سعر متحقق وإعدادات التشغيل الفعلي.")}</p>
+        {data.availability.map(({ id, ready }) => <p key={id}>{models[id].label} · {ready
+          ? t("Price current", "السعر متحقق") : t("Price unavailable or paused", "السعر غير متاح أو موقوف")}</p>)}
+        <form className="form-stack" onSubmit={(event) => {
+          event.preventDefault();
+          const values = new FormData(event.currentTarget);
+          void change.act(async () => {
+            await call("/api/admin", { action: "model-price", modelId: values.get("modelId"), credits: Number(values.get("credits")),
+              maximum: Number(values.get("maximum")), enabled: values.get("enabled") === "on", confirmed: values.get("confirmed") === "on" });
+            await dash.reload();
+          });
+        }}>
+          <label>{t("Model", "النموذج")}<select name="modelId">{Object.entries(models).map(([id, model]) =>
+            <option key={id} value={id}>{model.label}</option>)}</select></label>
+          <label>{t("Credits per request", "أرصدة لكل طلب")}<input type="number" name="credits" min={1} max={1_000_000} required /></label>
+          <label>{t("Maximum cost in USD microdollars", "حد التكلفة بجزء من مليون دولار")}<input type="number" name="maximum" min={1} max={100_000_000} required /></label>
+          <label className="check-label"><input type="checkbox" name="enabled" />{t("Allow this model when live generation is approved", "أتح النموذج لما التوليد الفعلي يبقى معتمد")}</label>
+          <label className="check-label"><input type="checkbox" name="confirmed" required />{t("I verified the provider price and operation limits today", "راجعت سعر المزود وحدود العملية النهارده")}</label>
+          <button className="button secondary" disabled={change.busy}>{t("Record price revision", "سجّل مراجعة السعر")}</button>
+        </form>
+        {data.pricing.map((item) => <p key={item.id}>{models[item.model_id].label} · {item.credits} {t("credits", "رصيد")}
+          {" · $"}{(item.maximum_microusd / 1e6).toFixed(6)} · {item.enabled ? t("Enabled", "متاح") : t("Paused", "موقوف")}
+          {" · "}{new Date(item.verified_at).toLocaleString(locale)}</p>)}
+      </Report>
+      {data.deletionRequests.length > 0 && <Report title={t("Account deletion requests", "طلبات حذف الحسابات")}>
+        {data.deletionRequests.map((item) => <p key={item.workspace_id}>{item.email} · {new Date(item.requested_at).toLocaleString(locale)}</p>)}
+      </Report>}
       <Report title={t("Usage · 30 days", "الاستخدام · آخر ٣٠ يومًا")}>{data.jobs.map((item) => <p key={item.mode + item.model_id + item.state}>
-        {item.model_id} · {item.mode} · {item.state} · {item.count} · {t("ceiling", "الحد المحجوز")} ${(Number(item.ceiling_microusd) / 1e6).toFixed(3)}
+        {item.model_id} · {item.mode} · {item.state} · {item.count} · {item.consumed_credits} {t("credits used", "رصيد مستخدم")} · {t("ceiling", "الحد المحجوز")} ${(Number(item.ceiling_microusd) / 1e6).toFixed(3)}
         {item.verified_microusd !== null ? " · " + t("verified", "مؤكد") + " $" + (Number(item.verified_microusd) / 1e6).toFixed(3) : ""}</p>)}</Report>
       {data.recentUsage.length > 0 && <Report title={t("Verify invoiced generation cost", "راجع تكلفة التوليد في الفاتورة")}>
         {data.recentUsage.map((job) => <form className="project-form" key={job.id} onSubmit={verifyCost}>

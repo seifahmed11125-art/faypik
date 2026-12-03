@@ -1,9 +1,11 @@
+import { createClient } from "@supabase/supabase-js";
 import { createHash } from "node:crypto";
 import { cookies } from "next/headers";
-import { accountReady, identity, sessionClient } from "../../../lib/server/auth";
+import { accountReady, identity, sessionClient, workspace } from "../../../lib/server/auth";
 import { Problem, required } from "../../../lib/server/config";
 import { database } from "../../../lib/server/db";
 import { json, problem, readObject, trimmed } from "../../../lib/server/http";
+import { privacyState, updateDeletionRequest } from "../../../lib/server/privacy";
 import { limit } from "../../../lib/server/limits";
 
 function validPassword(value: unknown): value is string {
@@ -26,6 +28,24 @@ export async function POST(request: Request) {
     if (!accountReady()) throw new Problem(503, "configuration_required");
     const body = await readObject(request);
     const client = await sessionClient();
+    if (body.action === "privacy-status" || body.action === "request-deletion" || body.action === "withdraw-deletion") {
+      const scope = await workspace();
+      if (body.action === "privacy-status") return json({ requestedAt: await privacyState(scope) });
+      await limit("privacy-request", scope.userId, 5, 900);
+      const { user } = await identity();
+      const { data, error } = await client.auth.getSession();
+      // Verify the current password through an ephemeral client to preserve the existing MFA session.
+      if (error || !data.session || !validPassword(body.password) || body.confirmation !== "DELETE") {
+        throw new Problem(400, "invalid_request");
+      }
+      const verifier = createClient(required("NEXT_PUBLIC_SUPABASE_URL"), required("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"),
+        { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
+      const check = await verifier.auth.signInWithPassword({ email: user.email!, password: body.password });
+      if (check.error || check.data.user?.id !== scope.userId) throw new Problem(401, "credentials_invalid");
+      await verifier.auth.signOut({ scope: "local" });
+      await updateDeletionRequest(scope, body.action === "withdraw-deletion");
+      return json({ requestedAt: await privacyState(scope) });
+    }
     if (body.action === "logout") {
       const { error } = await client.auth.signOut({ scope: "local" });
       if (error) throw new Problem(503, "unavailable");

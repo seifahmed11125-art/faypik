@@ -27,6 +27,8 @@ envVarGroups:
         value: "false"
       - key: FAYPIK_GENERATION_MODE
         value: "off"
+      - key: FAYPIK_PROVIDER_DISPATCH_PAUSED
+        value: "true"
       - key: FAYPIK_LIVE_APPROVED
         value: "false"
       - key: FAYPIK_SIGNUPS_CLOSED

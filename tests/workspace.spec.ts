@@ -82,7 +82,7 @@ test("workspace layouts avoid horizontal overflow in English and Arabic", async 
   for (const width of [360, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     for (const locale of ["en", "ar"]) {
-      for (const route of ["", "/image", "/video", "/models", "/pricing", "/projects", "/library", "/account", "/billing", "/files", "/privacy"]) {
+      for (const route of ["", "/image", "/video", "/models", "/pricing", "/projects", "/tools", "/library", "/account", "/billing", "/files", "/privacy"]) {
         await page.goto(`/${locale}${route}`);
         await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
         expect(await page.evaluate(() => document.documentElement.scrollWidth), `${locale}${route} at ${width}px`).toBe(width);
@@ -91,11 +91,9 @@ test("workspace layouts avoid horizontal overflow in English and Arabic", async 
   }
 });
 
-test("generation beta is reachable from the studio with the provider off by default", async ({ page, request }) => {
+test("the studio uses the shared backend with the provider off by default", async ({ page, request }) => {
   await page.goto("/en/video");
-  await page.getByRole("link", { name: "Open generation beta" }).click();
-  await expect(page).toHaveURL(/\/en\/generate\?model=wan-22$/);
-  await expect(page.getByRole("heading", { name: "Generation beta" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Video Studio" })).toBeVisible();
   await expect(page.getByRole("alert").filter({ hasText: "Generation is disabled" })).toBeVisible();
   const response = await request.get("/api/generation");
   expect(response.status()).toBe(503);

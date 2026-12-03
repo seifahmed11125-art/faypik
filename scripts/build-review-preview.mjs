@@ -98,7 +98,7 @@ async function build() {
             models: <Models locale={locale} />,
             projects: <Projects locale={locale} />,
             generate: <>
-              <PageHeading title={t("Generation beta", "التوليد التجريبي")}
+              <PageHeading title={t("Generation history", "سجل التوليد")}
                 description={t("Review a credit quote and follow image and video requests in your workspace.", "راجع عرض التكلفة وتابع طلبات الصور والفيديو في مساحة العمل.")} />
               <p className="notice">{t("Generation is disabled in this review preview. The studios and local projects are available.", "التوليد مغلق في معاينة المراجعة. الاستوديوهات والمشاريع المحلية متاحة للتجربة.")}</p>
               <div className="card-grid">

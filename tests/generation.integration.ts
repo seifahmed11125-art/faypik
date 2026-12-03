@@ -7,6 +7,8 @@ import { setTimeout } from "node:timers/promises";
 import { database } from "../lib/server/db";
 import { balance, createProject, finish, jobList, outputKey, quote, submit, type Scope } from "../lib/server/jobs";
 import { Problem } from "../lib/server/config";
+import { falBody } from "../lib/server/provider";
+import { approvedPrice } from "../lib/server/prices";
 import { signedOutput } from "../lib/server/storage";
 
 const url = new URL(process.env.FAYPIK_DATABASE_URL ?? "about:blank");
@@ -47,7 +49,7 @@ async function seed() {
       id text primary key, name text not null, public boolean, file_size_limit bigint, allowed_mime_types text[]
     );
   `);
-  for (const name of ["20261202000000_workspace_foundation.sql", "20261202010000_generation_beta.sql", "20261203000000_commercial.sql"]) {
+  for (const name of ["20261202000000_workspace_foundation.sql", "20261202010000_generation_beta.sql", "20261203000000_commercial.sql", "20261203010000_creative_workspace.sql"]) {
     await db.unsafe(await readFile(`supabase/migrations/${name}`, "utf8"));
   }
 }
@@ -92,6 +94,23 @@ async function run() {
     await tx`select * from private.generation_accounts`;
   }), { code: "42501" });
   console.log("PASS workspace isolation and browser role ledger denial");
+
+  const providerJob = { id: "fixture", prompt: "Local payload test", ratio: "1:1", attempts: 0, provider_request_id: null };
+  assert.equal(falBody({ ...providerJob, model_id: "wan-22" }).num_frames, 81);
+  assert.equal(falBody({ ...providerJob, model_id: "aura-sr" }, "data:image/png;base64,fixture").upscale_factor, 4);
+  assert.equal(falBody({ ...providerJob, model_id: "birefnet" }, "data:image/png;base64,fixture").output_format, "png");
+  const edit = falBody({ ...providerJob, model_id: "flux-edit" }, "data:image/png;base64,fixture");
+  assert.ok("strength" in edit);
+  assert.equal(edit.strength, 0.7);
+  await assert.rejects(() => approvedPrice("birefnet", "live"), { code: "pricing_unavailable" });
+  await db`insert into private.generation_prices(model_id,credits,maximum_microusd,enabled)
+    values ('birefnet',3,15000,true)`;
+  assert.equal((await approvedPrice("birefnet", "live")).maximum, 15000);
+  await db`insert into private.generation_prices(model_id,credits,maximum_microusd,enabled)
+    values ('birefnet',3,15000,false)`;
+  await assert.rejects(() => approvedPrice("birefnet", "live"), { code: "provider_paused" });
+  assert.equal((await approvedPrice("birefnet", "sandbox")).maximum, 0);
+  console.log("PASS provider payload bounds, immutable pricing revisions and sandbox isolation");
 
   const offer = await quote(creator, "sandbox", params);
   const input = { quoteId: offer.id, idempotencyKey: crypto.randomUUID() };

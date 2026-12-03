@@ -16,7 +16,7 @@ export const routeLabels = {
   tools: ["AI Tools", "أدوات الذكاء الاصطناعي"],
   assistant: ["AI Assistant", "المساعد الذكي"],
   projects: ["Projects", "المشاريع"],
-  generate: ["Generation beta", "التوليد التجريبي"],
+  generate: ["Generation history", "سجل التوليد"],
   models: ["Model Hub", "دليل النماذج"],
   connections: ["Connect MCP", "ربط MCP"],
   pricing: ["Pricing", "الأسعار"],

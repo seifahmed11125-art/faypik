@@ -1,3 +1,5 @@
+import { isModel, models, type ModelId } from "../generation";
+import { approvedPrice, dispatchPaused } from "./prices";
 import { cancelSubscription } from "./billing";
 import { paymentEnvironment } from "./paymob";
 import { identity } from "./auth";
@@ -16,7 +18,7 @@ export async function admin() {
 
 export async function overview() {
   const db = database();
-  const [totals, workspaces, subscriptions, files, revenue, jobs, audit, orders, recentUsage] = await Promise.all([
+  const [totals, workspaces, subscriptions, files, revenue, jobs, audit, orders, recentUsage, pricing, deletionRequests] = await Promise.all([
     db`select (select count(*)::integer from auth.users where email_confirmed_at is not null) as users,
       (select count(*)::integer from private.billing_subscriptions where environment = 'live' and state in ('active','canceled')
         and paid_through > now()) as subscribers,
@@ -32,6 +34,7 @@ export async function overview() {
     db`select currency, status, sum(amount_minor)::text as amount_minor, count(*)::integer as count from private.billing_transactions
       where environment = 'live' and occurred_at >= now() - interval '30 days' group by currency,status order by currency,status`,
     db`select q.model_id, j.mode, j.state, count(*)::integer as count, sum(q.max_cost_microusd)::text as ceiling_microusd,
+      coalesce(sum(q.credits) filter (where j.state = 'succeeded'), 0)::text as consumed_credits,
       sum(j.verified_cost_microusd)::text as verified_microusd, count(j.verified_cost_microusd)::integer as verified_count
       from private.generation_jobs j join private.generation_quotes q on q.id = j.quote_id
       where j.created_at >= now() - interval '30 days' group by q.model_id,j.mode,j.state order by j.mode,q.model_id,j.state`,
@@ -40,11 +43,36 @@ export async function overview() {
       where status in ('review','reversed') order by created_at desc limit 30`,
     db`select id,provider_request_id,provider_billable_units::text,verified_cost_microusd from private.generation_jobs
       where mode = 'live' and provider_request_id is not null order by created_at desc limit 20`,
+    db`select id,model_id,credits,maximum_microusd,enabled,verified_at from private.generation_prices
+      order by verified_at desc,id desc limit 30`,
+    db`select d.workspace_id,d.requested_at,u.email from private.account_privacy_requests d
+      join auth.users u on u.id = d.user_id where d.state = 'requested' order by d.requested_at limit 50`,
   ]);
-  return { totals: totals[0], workspaces, subscriptions, files, revenue, jobs, audit, orders, recentUsage };
+  const availability = await Promise.all((Object.keys(models) as ModelId[]).map(async (id) => {
+    try { await approvedPrice(id, "live"); return { id, ready: true }; }
+    catch (error) { if (!(error instanceof Problem)) throw error; return { id, ready: false }; }
+  }));
+  return { totals: totals[0], workspaces, subscriptions, files, revenue, jobs, audit, orders, recentUsage,
+    pricing, deletionRequests, availability, dispatchPaused: dispatchPaused() };
 }
 
 export async function moderate(actor: string, body: Record<string, unknown>) {
+  if (body.action === "model-price") {
+    const { modelId, credits, maximum, enabled, confirmed } = body;
+    if (!isModel(modelId) || typeof enabled !== "boolean" || confirmed !== true
+      || typeof credits !== "number" || !Number.isSafeInteger(credits) || credits < 1 || credits > 1_000_000
+      || typeof maximum !== "number" || !Number.isSafeInteger(maximum) || maximum < 1 || maximum > 100_000_000) {
+      throw new Problem(400, "invalid_request");
+    }
+    await database().begin(async (tx) => {
+      await tx`select pg_advisory_xact_lock(hashtext(${"generation-price:" + modelId})::bigint)`;
+      const [revision] = await tx<{ id: string }[]>`insert into private.generation_prices
+        (model_id,credits,maximum_microusd,enabled,actor_id,verified_at)
+        values (${modelId},${credits},${maximum},${enabled},${actor},clock_timestamp()) returning id`;
+      await tx`insert into private.audit_events(actor_id,action,resource_id) values (${actor},'model-price',${revision.id})`;
+    });
+    return;
+  }
   if (body.action === "cancel-subscription") {
     const environment = paymentEnvironment();
     if (!environment) throw new Problem(503, "checkout_disabled");

@@ -1,4 +1,4 @@
-import { models, type Mode, type ModelId } from "../generation";
+import type { Mode } from "../generation";
 
 export class Problem extends Error {
   constructor(readonly status: number, readonly code: string) { super(code); }
@@ -20,17 +20,6 @@ export function integerSetting(name: string) {
   const value = raw && /^\d{1,9}$/.test(raw) ? Number(raw) : 0;
   if (value <= 0) throw new Problem(503, "pricing_unavailable");
   return value;
-}
-
-export function approvedPrice(modelId: ModelId, currentMode: Mode) {
-  if (currentMode === "sandbox") return { credits: models[modelId].sandboxCredits, maximum: 0, version: "sandbox-1" };
-  const raw = process.env.FAYPIK_PRICE_VERIFIED_AT;
-  const asOf = raw ? Date.parse(raw) : NaN;
-  const age = Date.now() - asOf;
-  if (!Number.isFinite(age) || age < 0 || age > 7 * 86_400_000) throw new Problem(503, "pricing_unavailable");
-  const maximum = integerSetting(modelId === "flux-schnell" ? "FAYPIK_FLUX_MAX_MICROUSD" : "FAYPIK_WAN_MAX_MICROUSD");
-  const credits = integerSetting(modelId === "flux-schnell" ? "FAYPIK_FLUX_CREDITS" : "FAYPIK_WAN_CREDITS");
-  return { credits, maximum, version: `${new Date(asOf).toISOString()}/${modelId}/${maximum}/${credits}` };
 }
 
 export function required(name: string) {

@@ -1,6 +1,8 @@
-import { isModel, models, type JobSummary, type Mode, type ModelId, type ProjectSummary, type QuoteSummary } from "../generation";
-import { approvedPrice, commercialGeneration, integerSetting, Problem } from "./config";
+import { isModel, models, needsPrompt, referenceLimit, type JobSummary, type Mode, type ModelId, type ProjectSummary, type QuoteSummary } from "../generation";
+import { commercialGeneration, integerSetting, Problem } from "./config";
 import { enforceGenerationPolicy, entitlement } from "./entitlements";
+import { approvedPrice } from "./prices";
+import { storageUsage } from "./files";
 import { database } from "./db";
 import { trimmed, uuid } from "./http";
 
@@ -27,7 +29,7 @@ export async function balance(scope: Scope, mode: Mode) {
 
 export async function projectList(scope: Scope) {
   return database()<ProjectSummary[]>`
-    select id, name from public.projects where workspace_id = ${scope.workspaceId} order by created_at desc limit 100
+    select id, name from public.projects where workspace_id = ${scope.workspaceId} and archived_at is null order by created_at desc limit 100
   `;
 }
 
@@ -54,8 +56,11 @@ export async function quote(scope: Scope, mode: Mode, body: Record<string, unkno
     throw new Problem(400, "invalid_request");
   }
   const project = uuid(body.projectId);
-  const prompt = trimmed(body.prompt, 1800);
-  const price = approvedPrice(modelId, mode);
+  const prompt = needsPrompt(modelId) ? trimmed(body.prompt, 1800) : models[modelId].operation;
+  const reference = models[modelId].reference ? uuid(body.referenceId) : null;
+  if (reference && body.referenceConsent !== true) throw new Problem(400, "reference_consent_required");
+  if (!reference && body.referenceId) throw new Problem(400, "invalid_request");
+  const price = await approvedPrice(modelId, mode);
   if (mode === "live" && (await entitlement(scope.workspaceId)).paused) throw new Problem(403, "workspace_paused");
   await balance(scope, mode);
 
@@ -71,12 +76,17 @@ export async function quote(scope: Scope, mode: Mode, body: Record<string, unkno
         and not exists (select 1 from private.generation_jobs j where j.quote_id = q.id)
     `;
     if (count >= 20) throw new Problem(429, "quote_limit");
+    if (reference) {
+      const [asset] = await tx`select 1 from public.assets where workspace_id = ${scope.workspaceId} and id = ${reference}
+        and upload_state = 'ready' and hidden_at is null and mime_type = 'image/png' and byte_size <= ${referenceLimit}`;
+      if (!asset) throw new Problem(404, "reference_unavailable");
+    }
     const [result] = await tx<QuoteSummary[]>`
       insert into private.generation_quotes
-        (workspace_id, mode, project_id, author_id, model_id, prompt, ratio, credits, max_cost_microusd, price_version, expires_at)
+        (workspace_id, mode, project_id, author_id, model_id, prompt, ratio, credits, max_cost_microusd, price_version, reference_asset_id, expires_at)
       select p.workspace_id, ${mode}, p.id, ${scope.userId}, ${modelId}, ${prompt}, ${ratio},
-        ${price.credits}, ${price.maximum}, ${price.version}, now() + interval '5 minutes'
-      from public.projects p where p.id = ${project} and p.workspace_id = ${scope.workspaceId}
+        ${price.credits}, ${price.maximum}, ${price.version}, ${reference}, now() + interval '5 minutes'
+      from public.projects p where p.id = ${project} and p.workspace_id = ${scope.workspaceId} and p.archived_at is null
       returning id, credits, expires_at as "expiresAt"
     `;
     if (!result) throw new Problem(404, "project_not_found");
@@ -84,10 +94,23 @@ export async function quote(scope: Scope, mode: Mode, body: Record<string, unkno
   });
 }
 
+export async function retryQuote(scope: Scope, mode: Mode, jobId: string) {
+  const [previous] = await database()<{
+    model_id: ModelId; project_id: string; prompt: string; ratio: string; reference_asset_id: string | null
+  }[]>`select q.model_id, q.project_id, q.prompt, q.ratio, q.reference_asset_id
+    from private.generation_jobs j join private.generation_quotes q on q.id = j.quote_id
+    where j.id = ${jobId} and j.workspace_id = ${scope.workspaceId} and j.mode = ${mode}
+      and q.author_id = ${scope.userId} and j.state in ('failed','canceled')`;
+  if (!previous) throw new Problem(409, "retry_unavailable");
+  return quote(scope, mode, { modelId: previous.model_id, projectId: previous.project_id, prompt: previous.prompt,
+    ratio: previous.ratio, referenceId: previous.reference_asset_id, referenceConsent: true });
+}
+
 export async function submit(scope: Scope, mode: Mode, body: Record<string, unknown>) {
   const quoteId = uuid(body.quoteId);
   const idempotencyKey = uuid(body.idempotencyKey);
   return database().begin(async (tx) => {
+    if (mode === "live") await tx`select 1 from public.workspaces where id = ${scope.workspaceId} for update`;
     const [account] = await tx<Balance[]>`
       select available, reserved from private.generation_accounts where workspace_id = ${scope.workspaceId}
         and mode = ${mode} for update
@@ -102,12 +125,19 @@ export async function submit(scope: Scope, mode: Mode, body: Record<string, unkn
       return { id: existing.id };
     }
 
-    const [offer] = await tx<{ credits: number; price_version: string; model_id: ModelId; max_cost_microusd: number; valid: boolean }[]>`
-      select credits, price_version, model_id, max_cost_microusd, expires_at > now() as valid from private.generation_quotes
-      where id = ${quoteId} and workspace_id = ${scope.workspaceId} and mode = ${mode} and author_id = ${scope.userId}
+    const [offer] = await tx<{ credits: number; price_version: string; model_id: ModelId; max_cost_microusd: number; valid: boolean; reference_asset_id: string | null }[]>`
+      select q.credits, q.price_version, q.model_id, q.max_cost_microusd, q.reference_asset_id, q.expires_at > now() as valid
+      from private.generation_quotes q join public.projects p on p.id = q.project_id and p.workspace_id = q.workspace_id
+      where q.id = ${quoteId} and q.workspace_id = ${scope.workspaceId} and q.mode = ${mode}
+        and q.author_id = ${scope.userId} and p.archived_at is null
     `;
     if (!offer) throw new Problem(404, "quote_not_found");
-    if (!offer.valid || approvedPrice(offer.model_id, mode).version !== offer.price_version) throw new Problem(409, "quote_expired");
+    if (!offer.valid || (await approvedPrice(offer.model_id, mode, tx)).version !== offer.price_version) throw new Problem(409, "quote_expired");
+    if (offer.reference_asset_id) {
+      const [active] = await tx`select 1 from public.assets where id = ${offer.reference_asset_id}
+        and workspace_id = ${scope.workspaceId} and upload_state = 'ready' and hidden_at is null for share`;
+      if (!active) throw new Problem(404, "reference_unavailable");
+    }
     if (mode === "live") await enforceGenerationPolicy(tx, scope.workspaceId);
     if (account.available < offer.credits) throw new Problem(409, "insufficient_credits");
     const [{ count }] = await tx<{ count: number }[]>`
@@ -116,24 +146,34 @@ export async function submit(scope: Scope, mode: Mode, body: Record<string, unkn
     `;
     if (count >= 3 && (mode === "sandbox" || !commercialGeneration())) throw new Problem(429, "job_limit");
 
+    const reservedBytes = mode === "live" ? models[offer.model_id].outputBytes : 0;
     if (mode === "live") {
+      const plan = await entitlement(scope.workspaceId, "live", tx);
+      if (await storageUsage(tx, scope.workspaceId) + BigInt(reservedBytes) > BigInt(plan.storage_bytes)) {
+        throw new Problem(409, "storage_limit");
+      }
       // Serialize the cost cap across accounts. Pending work can run after midnight.
       await tx`select pg_advisory_xact_lock(9928541)`;
-      const [{ total }] = await tx<{ total: string }[]>`
-        select coalesce(sum(q.max_cost_microusd), 0)::text as total
+      const [{ daily, monthly }] = await tx<{ daily: string; monthly: string }[]>`
+        select coalesce(sum(q.max_cost_microusd) filter (where j.finished_at is null
+          or j.finished_at >= date_trunc('day', now(), 'UTC')), 0)::text as daily,
+          coalesce(sum(q.max_cost_microusd), 0)::text as monthly
         from private.generation_jobs j join private.generation_quotes q on q.id = j.quote_id
         where j.mode = 'live' and j.state <> 'canceled' and (
-          j.finished_at >= date_trunc('day', now(), 'UTC') or j.finished_at is null
+          j.finished_at >= date_trunc('month', now(), 'UTC') or j.finished_at is null
         )
       `;
-      if (Number(total) + offer.max_cost_microusd > integerSetting("FAYPIK_LIVE_DAILY_MAX_MICROUSD")) {
+      const exceedsDay = Number(daily) + offer.max_cost_microusd > integerSetting("FAYPIK_LIVE_DAILY_MAX_MICROUSD");
+      const exceedsMonth = process.env.FAYPIK_LIVE_MONTHLY_MAX_MICROUSD
+        && Number(monthly) + offer.max_cost_microusd > integerSetting("FAYPIK_LIVE_MONTHLY_MAX_MICROUSD");
+      if (exceedsDay || exceedsMonth) {
         throw new Problem(429, "provider_budget_reached");
       }
     }
 
     const [job] = await tx<{ id: string }[]>`
-      insert into private.generation_jobs (workspace_id, mode, quote_id, idempotency_key)
-      values (${scope.workspaceId}, ${mode}, ${quoteId}, ${idempotencyKey}) returning id
+      insert into private.generation_jobs (workspace_id, mode, quote_id, idempotency_key, storage_bytes)
+      values (${scope.workspaceId}, ${mode}, ${quoteId}, ${idempotencyKey}, ${reservedBytes}) returning id
     `;
     await tx`
       update private.generation_accounts set available = available - ${offer.credits}, reserved = reserved + ${offer.credits}
@@ -148,7 +188,7 @@ export async function submit(scope: Scope, mode: Mode, body: Record<string, unkn
 }
 
 export async function finish(jobId: string, terminal: "succeeded" | "failed" | "canceled", options: {
-  lease?: string; scope?: Scope; mode?: Mode; output?: string; error?: string; billableUnits?: string;
+  lease?: string; scope?: Scope; mode?: Mode; output?: string; error?: string; billableUnits?: string; bytes?: number;
 }) {
   return database().begin(async (tx) => {
     const [job] = await tx<{ id: string; workspace_id: string; mode: Mode; credits: number }[]>`
@@ -171,7 +211,8 @@ export async function finish(jobId: string, terminal: "succeeded" | "failed" | "
     `;
     await tx`
       update private.generation_jobs set state = ${terminal}, output_key = ${options.output ?? null},
-        error_code = ${options.error ?? null}, provider_billable_units = ${options.billableUnits ?? null}::numeric, finished_at = now(), lease_until = null, lease_token = null
+        error_code = ${options.error ?? null}, storage_bytes = ${terminal === "succeeded" ? options.bytes ?? 0 : 0},
+        provider_billable_units = ${options.billableUnits ?? null}::numeric, finished_at = now(), lease_until = null, lease_token = null
       where id = ${job.id}
     `;
     return true;

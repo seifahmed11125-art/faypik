@@ -2,7 +2,6 @@ import { createClient } from "@supabase/supabase-js";
 import { Problem, required } from "./config";
 
 export const outputBucket = "generation-outputs";
-export const maxOutputBytes = 32 * 1024 * 1024;
 
 export function outputStorage() {
   return createClient(required("NEXT_PUBLIC_SUPABASE_URL"), required("SUPABASE_SERVICE_ROLE_KEY"), {
@@ -16,8 +15,8 @@ export function outputStorage() {
   }).storage.from(outputBucket);
 }
 
-export async function signedOutput(key: string) {
-  const { data, error } = await outputStorage().createSignedUrl(key, 90);
+export async function signedOutput(key: string, download = false) {
+  const { data, error } = await outputStorage().createSignedUrl(key, 90, download ? { download: "faypik-result." + key.split(".").at(-1) } : undefined);
   if (error || !data?.signedUrl) throw new Problem(503, "output_unavailable");
   return data.signedUrl;
 }

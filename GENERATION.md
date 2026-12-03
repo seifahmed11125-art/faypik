@@ -1,20 +1,17 @@
-# Generation beta
+# Generation and reference workflows
 
-Faypik v0.7 adds a text-to-image and text-to-video flow for one personal workspace per confirmed Supabase user. The browser-only drafts from v0.6 remain available. Cloud projects are created separately in Generation beta.
+In v0.9, **Image Studio** and **Video Studio** use the existing queue from their **Generate** views. Start a project there or in Projects. The original `/generate` link remains available for history and existing bookmarks. A reviewed draft can populate model input without putting the description in the address bar.
 
-| Model | Bounded request |
-| --- | --- |
-| FLUX.1 Schnell | One PNG at 768 × 768, 1024 × 576 or 576 × 1024 |
-| Wan 2.2 A14B | One 480p MP4, 81 frames at 16 fps, horizontal or vertical |
+AI Tools opens BiRefNet background removal, AuraSR upscaling and FLUX image-to-image. Pick a single PNG of up to 1024 pixels per side and 2 MB and approve the stated input use. The app stores the file privately. A live worker sends it as bounded image data to the selected provider after queue confirmation. In sandbox the worker fetches the owned image for validation and returns a clearly labeled fixed output sample. Fill and extension are listed as planned.
 
-[FLUX endpoint](https://fal.ai/models/fal-ai/flux/schnell/api) · [Wan endpoint](https://fal.ai/models/fal-ai/wan/v2.2-a14b/text-to-video/api) · [fal queue API](https://fal.ai/docs/documentation/model-apis/inference/queue)
+Text-to-image supports one image at 768 × 768, 1024 × 576 or 576 × 1024. Text-to-video supports one 480p MP4 at 81 frames and 16 fps. See [AI providers](AI_PROVIDERS.md) for routes and rights and [cost model](COST_MODEL.md) for modeled exposure.
 
 ## Run the local sandbox
 
 1. Install with `npm ci` and start a fresh local Supabase stack with `npx supabase start`. On a new stack the CLI applies the included migrations. Use `npx supabase migration up --local` to apply pending migrations to an existing local stack.
 2. Copy `.env.example` to `.env.local`. Set `FAYPIK_GENERATION_MODE=sandbox` and populate the local Supabase values from `npx supabase status`. Keep the app origin on the same host and port used by the browser. Keep the service-role key and database URL server-side.
 3. Run `npm run dev` and `npm run worker` in separate terminals. Open `http://localhost:3000/en/generate` and create an account. Open the confirmation email in the local mail catcher listed by `supabase status`.
-4. Make a cloud project, fill a text prompt and review the offer before queuing. Each verified test workspace starts with 100 test credits. The image sample uses 4 credits and the video sample uses 20. Successful sandbox jobs return fixed artwork fixtures. The sandbox makes zero calls to fal.
+4. Make a cloud project, fill a text prompt and review the offer before queuing. Each verified test workspace starts with 100 test credits. Local text image/video samples use 4/20 credits and reference-based samples use 2/5/8 credits respectively. Sandbox mode requires a development server. Successful sandbox jobs return fixed artwork fixtures. The sandbox makes zero calls to fal.
 
 [Supabase local development](https://supabase.com/docs/guides/local-development) · [Supabase server auth](https://supabase.com/docs/guides/auth/server-side/creating-a-client)
 

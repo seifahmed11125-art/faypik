@@ -26,3 +26,12 @@ export function reportError(component: string, error: unknown) {
       body: envelope, signal: AbortSignal.timeout(2500), redirect: "error" }).catch(() => {});
   } catch { /* Diagnostics cannot change the application response. */ }
 }
+
+
+export async function operationalAlert(code: "provider_budget_reached" | "pricing_unavailable") {
+  try {
+    const { limit } = await import("./limits");
+    await limit("operational-alert", code, 1, 3600);
+    reportError(code, new Error(code));
+  } catch { /* Monitoring cannot interrupt queue or billing traffic. */ }
+}

@@ -1,6 +1,7 @@
 import { loadEnvFile } from "node:process";
 import { setTimeout } from "node:timers/promises";
-import { approvedPrice, mode } from "../lib/server/config";
+import { mode } from "../lib/server/config";
+import { approvedPrice } from "../lib/server/prices";
 import { database } from "../lib/server/db";
 import { finish } from "../lib/server/jobs";
 import { ProviderRejected, pollProvider, submitProvider, type ProviderJob } from "../lib/server/provider";
@@ -32,7 +33,7 @@ async function claim(mode: Mode) {
         from candidate where j.id = candidate.id returning j.*
       )
       select j.id, j.workspace_id, j.state, j.provider_request_id, j.attempts, j.lease_token,
-        q.model_id, q.prompt, q.ratio, q.price_version, j.created_at < now() - interval '15 minutes' as expired
+        q.model_id, q.prompt, q.ratio, q.price_version, q.reference_asset_id, j.created_at < now() - interval '15 minutes' as expired
       from leased j join private.generation_quotes q on q.id = j.quote_id
     `;
     return job;
@@ -55,7 +56,7 @@ async function processJob(mode: Mode, job: Claimed) {
   try {
     if (job.state === "submitting") {
       let priceValid = false;
-      try { priceValid = approvedPrice(job.model_id, mode).version === job.price_version; } catch { /* price is unavailable */ }
+      try { priceValid = (await approvedPrice(job.model_id, mode)).version === job.price_version; } catch { /* price is unavailable */ }
       if (!priceValid || job.expired) throw new ProviderRejected("request_expired");
       const request = await submitProvider(mode, job);
       await advance(job, "queued", { request, delay: mode === "sandbox" ? 1 : 5 });
@@ -71,11 +72,12 @@ async function processJob(mode: Mode, job: Claimed) {
     const key = `${job.workspace_id}/${job.id}/result.${result.extension}`;
     const { error } = await outputStorage().upload(key, result.bytes, { contentType: result.type, upsert: true, cacheControl: "0" });
     if (error) throw new Error("storage_unavailable");
-    await finish(job.id, "succeeded", { lease: job.lease_token, output: key, billableUnits: result.billableUnits });
+    await finish(job.id, "succeeded", { lease: job.lease_token, output: key, billableUnits: result.billableUnits, bytes: mode === "live" ? result.bytes.length : 0 });
   } catch (error) {
     if (error instanceof ProviderRejected) {
       await finish(job.id, "failed", { lease: job.lease_token, error: error.message });
     } else if (job.state === "submitting" || job.attempts >= 90) {
+      reportError("generation-needs-review", error);
       await advance(job, "review", { error: job.state === "submitting" ? "submission_unconfirmed" : "result_unconfirmed" });
     } else {
       await advance(job, job.state === "running" ? "running" : "queued", { delay: Math.min(60, 2 ** Math.min(job.attempts, 6)) });

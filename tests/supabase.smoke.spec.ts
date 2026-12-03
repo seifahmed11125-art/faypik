@@ -12,7 +12,7 @@ function loopback(value: string) {
 
 test("confirmed accounts can complete sandbox jobs and only see their own private media", async ({ page, browser, request }) => {
   test.skip(!run, "Requires an opt-in local Supabase sandbox and Mailpit");
-  test.setTimeout(65_000);
+  test.setTimeout(130_000);
   expect(loopback(appOrigin) && loopback(mailbox)).toBe(true);
 
   const password = crypto.randomUUID();
@@ -90,10 +90,51 @@ test("confirmed accounts can complete sandbox jobs and only see their own privat
   await expect.poll(async () => (await (await page.request.get("/api/account")).json()).name).toBe("Smoke tester");
   expect((await page.request.get("/api/admin")).status()).toBe(404);
 
+  await page.goto("/en/image");
+  await expect(page.getByRole("heading", { name: "Image Studio" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Model", exact: true })).toHaveValue("flux-schnell");
+  for (const [index, model] of ["birefnet", "aura-sr", "flux-edit"].entries()) {
+    await page.goto(`/en/tools?model=${model}`);
+    await page.getByLabel("Reference image").setInputFiles("public/brand/favicon.png");
+    await page.getByRole("checkbox").check();
+    if (model === "flux-edit") await page.getByRole("textbox", { name: "Prompt", exact: true }).fill("Change the style.");
+    await page.getByRole("button", { name: "Review quote" }).click();
+    await page.getByRole("button", { name: "Confirm and queue" }).click();
+    await expect(page.getByRole("link", { name: "Open test sample" })).toHaveCount(index + 1, { timeout: 20_000 });
+  }
+
+  const state = await page.request.get("/api/workspace");
+  const cloud = await state.json();
+  const project = cloud.projects[0].id;
+  const draft = crypto.randomUUID();
+  const workspaceWrite = (body: Record<string, unknown>) => page.request.post("/api/workspace", { data: body });
+  expect((await workspaceWrite({ action: "rename", projectId: project, name: "Cloud draft project" })).ok()).toBeTruthy();
+  expect((await workspaceWrite({ action: "save-draft", projectId: project, draftId: draft, kind: "Image",
+    model: "FLUX.1 Schnell", ratio: "1:1", prompt: "Private saved draft" })).ok()).toBeTruthy();
+  expect((await workspaceWrite({ action: "favorite", assetId: 4, saved: true })).ok()).toBeTruthy();
+  await page.goto(`/en/image?project=${project}&draft=${draft}`);
+  await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue("Private saved draft", { timeout: 20_000 });
+  await page.goto("/en/saved");
+  await expect(page.getByRole("button", { name: /Remove from favorites/ })).toHaveCount(1);
+
+  const exported = await page.request.post("/api/account/export");
+  expect(exported.ok()).toBeTruthy();
+  expect(exported.headers()["content-disposition"]).toContain("attachment");
+  const data = await exported.json();
+  expect(data.drafts[0].data.prompt).toBe("Private saved draft");
+  expect(data.favorites).toEqual([{ asset_id: 4 }]);
+  const privacy = { confirmation: "DELETE", password };
+  const requested = await page.request.post("/api/account", { data: { ...privacy, action: "request-deletion" } });
+  expect(requested.ok()).toBeTruthy();
+  expect((await requested.json()).requestedAt).toBeTruthy();
+  const withdrawn = await page.request.post("/api/account", { data: { ...privacy, action: "withdraw-deletion" } });
+  expect(withdrawn.ok()).toBeTruthy();
+  expect((await withdrawn.json()).requestedAt).toBeNull();
+
   const summary = await (await page.request.get("/api/generation")).json() as WorkspaceSummary;
   expect(summary.mode).toBe("sandbox");
-  expect(summary.credits).toEqual({ available: 76, reserved: 0 });
-  expect(summary.jobs.map(({ state }) => state)).toEqual(["succeeded", "succeeded"]);
+  expect(summary.credits).toEqual({ available: 61, reserved: 0 });
+  expect(summary.jobs.map(({ state }) => state)).toEqual(Array(5).fill("succeeded"));
 
   for (const job of summary.jobs) {
     const output = await page.request.get(`/api/generation/output/${job.id}`, { maxRedirects: 0 });
@@ -118,6 +159,14 @@ test("confirmed accounts can complete sandbox jobs and only see their own privat
     const denied = await user.request.get(`${appOrigin}/api/generation/output/${summary.jobs[0].id}`, { maxRedirects: 0 });
     expect(denied.status()).toBe(404);
     expect((await user.request.get(appOrigin + filePath)).status()).toBe(404);
+    expect((await user.request.delete(appOrigin + filePath)).status()).toBe(404);
+    const privateDraft = await user.request.post("/api/workspace", {
+      data: { action: "rename", projectId: project, name: "Unauthorized rename" },
+    });
+    expect(privateDraft.status()).toBe(404);
+    const separate = await user.request.post("/api/account/export");
+    expect(separate.ok()).toBeTruthy();
+    expect((await separate.json()).drafts).toEqual([]);
     const invalidOrigin = await user.request.post(appOrigin + "/api/account", {
       headers: { Origin: "https://foreign.example.test" }, data: { action: "logout" },
     });
@@ -125,4 +174,6 @@ test("confirmed accounts can complete sandbox jobs and only see their own privat
   } finally {
     await other.close();
   }
+  expect((await page.request.delete(filePath!)).ok()).toBeTruthy();
+  expect((await page.request.get(filePath!, { maxRedirects: 0 })).status()).toBe(404);
 });

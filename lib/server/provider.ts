@@ -1,35 +1,41 @@
 import { readFile } from "node:fs/promises";
 import { models, type Mode, type ModelId } from "../generation";
 import { required } from "./config";
-import { maxOutputBytes } from "./storage";
+import { referenceImage } from "./files";
+import { Problem } from "./config";
 
-export type ProviderJob = { id: string; model_id: ModelId; prompt: string; ratio: string; provider_request_id: string | null; attempts: number };
+export type ProviderJob = { id: string; model_id: ModelId; prompt: string; ratio: string; provider_request_id: string | null; attempts: number; workspace_id?: string; reference_asset_id?: string | null };
 type Poll = { state: "queued" | "running" } | { state: "succeeded"; bytes: Buffer; type: "image/png" | "image/webp" | "video/mp4"; extension: string; billableUnits?: string };
 export class ProviderRejected extends Error {}
 
 const queue = "https://queue.fal.run";
 const providerId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function falBody(job: ProviderJob) {
-  if (job.model_id === "flux-schnell") {
-    const sizes = {
-      "1:1": { width: 768, height: 768 },
-      "16:9": { width: 1024, height: 576 },
-      "9:16": { width: 576, height: 1024 },
-    };
+export function falBody(job: ProviderJob, reference?: string) {
+  if (job.model_id === "wan-22") {
     return {
-      prompt: job.prompt,
-      image_size: sizes[job.ratio as keyof typeof sizes],
-      num_images: 1,
-      num_inference_steps: 4,
-      output_format: "png",
-      enable_safety_checker: true,
+      prompt: job.prompt, num_frames: 81, frames_per_second: 16, resolution: "480p", aspect_ratio: job.ratio,
+      enable_safety_checker: true, enable_output_safety_checker: true, enable_prompt_expansion: false,
     };
   }
-  return {
-    prompt: job.prompt, num_frames: 81, frames_per_second: 16, resolution: "480p", aspect_ratio: job.ratio,
-    enable_safety_checker: true, enable_output_safety_checker: true, enable_prompt_expansion: false,
+  if (job.model_id === "birefnet") {
+    return { image_url: reference, model: "General Use (Light)", operating_resolution: "1024x1024", output_format: "png" };
+  }
+  if (job.model_id === "aura-sr") {
+    return { image_url: reference, upscale_factor: 4, overlapping_tiles: false, checkpoint: "v2" };
+  }
+  const sizes = {
+    "1:1": { width: 768, height: 768 },
+    "16:9": { width: 1024, height: 576 },
+    "9:16": { width: 576, height: 1024 },
   };
+  const image = {
+    prompt: job.prompt, image_size: sizes[job.ratio as keyof typeof sizes], num_images: 1,
+    output_format: "png", enable_safety_checker: true,
+  };
+  return job.model_id === "flux-edit"
+    ? { ...image, image_url: reference, strength: 0.7 }
+    : { ...image, num_inference_steps: 4 };
 }
 
 async function fal(path: string, body?: unknown) {
@@ -49,13 +55,19 @@ async function fal(path: string, body?: unknown) {
 }
 
 export async function submitProvider(mode: Mode, job: ProviderJob): Promise<string> {
+  let reference: string | undefined;
+  if (models[job.model_id].reference) {
+    if (!job.workspace_id || !job.reference_asset_id) throw new ProviderRejected("reference_unavailable");
+    try { reference = await referenceImage(job.workspace_id, job.reference_asset_id); }
+    catch (error) { throw new ProviderRejected(error instanceof Problem ? error.code : "reference_unavailable"); }
+  }
   if (mode === "sandbox") return job.id;
-  const { data: result } = await fal(`/${models[job.model_id].endpoint}`, falBody(job));
+  const { data: result } = await fal(`/${models[job.model_id].endpoint}`, falBody(job, reference));
   if (typeof result.request_id !== "string" || !providerId.test(result.request_id)) throw new Error("missing_provider_id");
   return result.request_id;
 }
 
-async function mediaBytes(value: unknown, type: "image/png" | "video/mp4") {
+async function mediaBytes(value: unknown, type: "image/png" | "video/mp4", maxOutputBytes: number) {
   if (typeof value !== "string") throw new Error("missing_media");
   const url = new URL(value);
   if (url.protocol !== "https:" || url.username || url.password || url.port
@@ -87,7 +99,7 @@ async function mediaBytes(value: unknown, type: "image/png" | "video/mp4") {
 }
 
 export async function pollProvider(mode: Mode, job: ProviderJob): Promise<Poll> {
-  const image = job.model_id === "flux-schnell";
+  const image = models[job.model_id].kind === "Image";
   if (mode === "sandbox") {
     if (job.attempts === 1) return { state: "running" };
     return image
@@ -106,7 +118,8 @@ export async function pollProvider(mode: Mode, job: ProviderJob): Promise<Poll> 
     throw new ProviderRejected("moderated_output");
   }
   const type = image ? "image/png" : "video/mp4";
-  const bytes = await mediaBytes(image ? result.images?.[0]?.url : result.video?.url, type);
+  const media = image ? (result.images?.[0] ?? result.image) : result.video;
+  const bytes = await mediaBytes(media?.url, type, models[job.model_id].outputBytes);
   return { state: "succeeded", bytes, type, extension: image ? "png" : "mp4",
     billableUnits: billableUnits && /^\d{1,10}(?:\.\d{1,6})?$/.test(billableUnits) ? billableUnits : undefined };
 }

@@ -44,7 +44,7 @@ async function run() {
     $$;
     create table storage.buckets(id text primary key,name text not null,public boolean,file_size_limit bigint,allowed_mime_types text[]);
   `);
-  for (const name of ["20261202000000_workspace_foundation.sql", "20261202010000_generation_beta.sql", "20261203000000_commercial.sql"]) {
+  for (const name of ["20261202000000_workspace_foundation.sql", "20261202010000_generation_beta.sql", "20261203000000_commercial.sql", "20261203010000_creative_workspace.sql"]) {
     await db.unsafe(await readFile("supabase/migrations/" + name, "utf8"));
   }
   await assert.rejects(() => db.begin(async (tx) => {

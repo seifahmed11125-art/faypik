@@ -1,6 +1,6 @@
 # faypik — Creative workspace
 
-**v0.8:** See the [code audit](AUDIT.md) and [commercial deployment guide](DEPLOYMENT.md).
+**v0.9:** See the [audit](AUDIT.md), [deployment guide](DEPLOYMENT.md), [provider comparison](AI_PROVIDERS.md), [cost model](COST_MODEL.md) and [test report](TEST_REPORT.md).
 
 **v0.7:** The [Generation beta guide](GENERATION.md) covers sandbox setup, cloud projects, server quotes, credit accounting and the worker.
 
@@ -14,7 +14,7 @@ npm ci
 npm run dev
 ```
 
-Visit `http://localhost:3000`. Explore the asset library and saved assets, create a project, browse the model catalogue, then review and save an image/video draft. Favorites use the prototype's storage key and fall back to its earlier Formora key. Projects and drafts live in this browser. Reference file contents stay local and only the selected filename is retained in a saved draft. Model metadata stays in `model-catalog.json`. Paid offers come from the environment-scoped billing catalogue and stay hidden until configured. See [Pricing validation](PRICING.md) for the benchmark and allowance calculation.
+Visit `http://localhost:3000`. Explore the asset library and saved assets, create a project, browse the model catalogue, then review and save an image/video draft. Guest favorites and drafts stay on this browser. In configured, authenticated environments, favorites and cloud project drafts save to PostgreSQL. The Generate tab in each studio uses the sandbox or approved backend. Drafts record an optional filename only. Reference-based generation in AI Tools uploads separately to workspace-private storage. Model metadata stays in `model-catalog.json`. Paid offers come from the environment-scoped billing catalogue and stay hidden until configured. See [Pricing validation](PRICING.md) for the benchmark and allowance calculation.
 
 ```sh
 npm run lint

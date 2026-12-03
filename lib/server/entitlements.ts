@@ -9,7 +9,8 @@ export type Entitlement = { id: Tier; daily_jobs: number; active_jobs: number; s
 export async function entitlement(workspace: string, environment = "live", db: Db = database()): Promise<Entitlement> {
   const [plan] = await db<Entitlement[]>`
     select p.id, p.daily_jobs, p.active_jobs, p.storage_bytes::text, p.monthly_free_credits,
-      coalesce(a.generation_paused or case when ${environment} = 'test' then a.test_billing_hold else a.billing_hold end, false) as paused
+      (coalesce(a.generation_paused or case when ${environment} = 'test' then a.test_billing_hold else a.billing_hold end, false)
+      or exists (select 1 from private.account_privacy_requests d where d.workspace_id = ${workspace} and d.state = 'requested')) as paused
     from private.commercial_plans p left join private.commercial_accounts a on a.workspace_id = ${workspace}
     where p.id = coalesce((
       select plan_id from private.billing_subscriptions

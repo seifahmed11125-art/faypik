@@ -1,4 +1,4 @@
-# Faypik commercial deployment
+# Faypik v0.9 commercial deployment
 
 Use separate staging and production credentials and projects. The owner-only Site is a browser review surface. The application, generation worker and billing reconciler run as Node services. No provider accounts, paid plans, production infrastructure or deployments are created by this repository.
 
@@ -85,3 +85,27 @@ Set `FAYPIK_BACKUPS_ENABLED=true` as a repository variable only after approval. 
 - Pause new checkouts and disable outbound inference dispatch while keeping verified settlement and subscription cancellation working when possible. Switch to the last approved Render deploy compatible with the database schema.
 - Keep additive migrations available and restore only under a documented incident with recovery approval, because restoring the database alone can replay or miss payments. Reconcile all payments and outstanding provider jobs before restarting writes.
 - No approval is needed to inspect the private browser review link. Deploying the commercial app, opening checkout and testing actual provider spend are separate explicit release steps.
+
+
+## v0.9 release gates
+
+- Apply `20261203010000_creative_workspace.sql` after the v0.8 migrations and reapply `supabase/ops/runtime-role.sql`. Verify a real scoped runtime connection after updating grants and policies. Keep GitHub, Render, Supabase and vendor production credentials isolated from local and staging.
+- Use the existing task-completion and provider reconciliation processes. Configure `FAYPIK_LIVE_DAILY_MAX_MICROUSD`, optional `FAYPIK_LIVE_MONTHLY_MAX_MICROUSD` and an independent fal-side control. Provision the vendor permission record before recording a price revision. In Administration enter the USD microdollar ceiling, customer credits and confirmed enablement. Seven-day expiry remains fail-closed. A disabled revision overrides old approval settings. Existing FLUX/Wan environment approvals remain a migration bridge. BiRefNet, AuraSR and FLUX edit require a database revision. `FAYPIK_PROVIDER_DISPATCH_PAUSED=true` stops new outbound dispatch and still allows tracking already-submitted jobs when live mode stays enabled. Roll flags to both web and workers, let in-flight requests reconcile, and verify with staging before relying on the pause.
+- Site preview is review-only and uses no production backend. Use the local sandbox for media fixtures. For a controlled launch, confirm current [provider terms and pricing](AI_PROVIDERS.md), verify output safety, accepted limits, actual provider IDs/charges, and data transfer and retention terms. Record the expected allowlist and disable automatic provider refills.
+- Pending account-level deletion requests are visible to an MFA-authenticated admin. Maintain a separate authorized ticket and verify associated Paymob orders and renewals; revoke access and reconcile in-flight jobs before any destructive work. Apply a signed retention policy, preserve required payment/tax records, purge private objects and applicable personal data, and verify backup expiry. Record fulfillment only after checking the result. Do not delete a Supabase identity directly while its workspace still owns objects or requires retained bookkeeping. The product captures requests and authenticated JSON exports. Automated erasure and a combined media archive still need implementation.
+- Configure a retention schedule for generated media and backup snapshots. A user's explicit upload deletion denies new downloads before removing the object and permits recovery by retry. A reference in a reserved/submitting request is protected. For v0.8 saved output, reconcile the migration's conservative byte estimates against storage inventory. Check upload tombstones, rejected uploads and external provider retention.
+- Configure Sentry and test real alerts for provider-budget, stale-price and job review events. Establish pricing review before the weekly deadline. Configure external uptime and worker heartbeat alerts. Test restoration from a database dump and private object copies. Managed database backups exclude file bodies.
+
+### Accounts and credentials still needed
+
+| Account | Needed before launch |
+| --- | --- |
+| GitHub | Owner-controlled private repository, scoped access and CI. Select a plan offering protected branches and private deployment environments if those controls are required. |
+| Render and DNS | Approved hosting and worker budget, exact production HTTPS origin, domain ownership and DNS. |
+| Supabase | Separate staging and production projects, publishable key and URL, server-side service key, TLS scoped SQL URL, auth redirects and templates. |
+| SMTP | Verified sending domain, SMTP host/port/login/key, SPF/DKIM/DMARC and tested recovery/delivery. |
+| Paymob Egypt | Approved merchant and settlement account, isolated test/live public/secret/API/HMAC credentials, integration IDs and recurring plan IDs. Verify domestic/cross-border terms, cancellations, refunds and disputes. |
+| fal | Confirmed legal end-user usage for each model, server-side `FAL_KEY`, account limits, verified charges and authorized funding. |
+| Monitoring and recovery | Sentry DSN if selected, alert recipients, backup destination/source credentials, and independent recovery encryption key. |
+
+See [estimated costs and margins](COST_MODEL.md). No paid service or production activation forms part of this checkpoint.

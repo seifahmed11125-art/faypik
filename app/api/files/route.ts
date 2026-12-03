@@ -18,7 +18,8 @@ export async function POST(request: Request) {
     if (!accountReady()) throw new Problem(503, "configuration_required");
     const scope = await workspace();
     await limit("upload", scope.workspaceId, 20, 900);
-    return json(await uploadFile(scope.workspaceId, new URL(request.url).searchParams.get("name"),
-      await readBytes(request, uploadLimit), request.headers.get("content-type")), 201);
+    const params = new URL(request.url).searchParams;
+    return json(await uploadFile(scope.workspaceId, params.get("name"),
+      await readBytes(request, uploadLimit), request.headers.get("content-type"), params.get("purpose") === "reference"), 201);
   } catch (error) { return problem(error); }
 }
