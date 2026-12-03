@@ -1,0 +1,401 @@
+"use client";
+
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { billingTermsVersion, money, tiers, type Offer, type Tier } from "../lib/commerce";
+import { href, pick, type Locale } from "../lib/routes";
+import { PageHeading } from "./shell";
+
+const review = process.env.NEXT_PUBLIC_FAYPIK_REVIEW_ONLY === "true";
+const planNames = { free: ["Free", "مجاني"], pro: ["Pro", "احترافي"], premium: ["Premium", "مميز"] } as const;
+const issueLabels: Record<string, readonly [string,string]> = {
+  sign_in_required: ["Sign in to open your workspace.", "سجّل الدخول لفتح مساحة العمل."],
+  configuration_required: ["This service is awaiting configuration.", "الخدمة في انتظار الإعداد."],
+  checkout_disabled: ["Checkout is currently closed.", "الدفع مغلق حاليًا."],
+  subscription_exists: ["A subscription or checkout is already open for this workspace.", "عندك اشتراك أو طلب دفع مفتوح."],
+  credentials_invalid: ["Check your credentials and confirm your email.", "راجع بيانات الدخول وأكّد بريدك."],
+  invalid_request: ["Check the form and try again.", "راجع البيانات وجرّب تاني."],
+  rate_limited: ["Too many requests. Try again later.", "طلبات كثيرة. جرّب لاحقًا."],
+  mfa_required: ["Verify your authenticator in Account to continue.", "أكّد تطبيق المصادقة من صفحة الحساب."],
+  admin_mfa_required: ["Verify your authenticator in Account to open the dashboard.", "أكّد تطبيق المصادقة من صفحة الحساب."],
+  admin_unavailable: ["This dashboard requires a staff account.", "لوحة الإدارة لحسابات الفريق المصرح لها."],
+  unsupported_file: ["Upload a JPEG, PNG or WebP image under 10 MB.", "ارفع صورة JPEG أو PNG أو WebP أقل من ١٠ ميجابايت."],
+  storage_limit: ["Your workspace storage limit was reached.", "وصلت للحد المسموح لتخزين مساحة العمل."],
+  workspace_paused: ["This workspace is on hold. Contact support for help.", "مساحة العمل موقوفة مؤقتًا. تواصل مع الدعم."],
+  payment_requires_reconciliation: ["Payment is awaiting verification. Check your billing history later.", "الدفع في انتظار التحقق. راجع سجل الفوترة لاحقًا."],
+  mfa_failed: ["The verification could not be completed. Check the code.", "تعذر التحقق. راجع الرمز."],
+};
+
+function issueText(locale: Locale, code: string) {
+  const [en, ar] = issueLabels[code] ?? ["Something went wrong. Please try again.", "حصل خطأ. جرّب مرة تانية."];
+  return pick(locale, en, ar);
+}
+
+async function call<T>(path: string, body?: Record<string, unknown>): Promise<T> {
+  const response = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : undefined);
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "unavailable");
+  return data as T;
+}
+
+function useRemote<T>(path: string) {
+  const [data, setData] = useState<T>();
+  const [issue, setIssue] = useState("");
+  const [loading, setLoading] = useState(!review);
+  const load = useCallback(async (signal?: AbortSignal) => {
+    if (review) return;
+    try {
+      const value = await call<T>(path);
+      if (!signal?.aborted) { setData(value); setIssue(""); }
+    } catch (error) { if (!signal?.aborted) { setData(undefined); setIssue((error as Error).message); } }
+    finally { if (!signal?.aborted) setLoading(false); }
+  }, [path]);
+  useEffect(() => {
+    const controller = new AbortController();
+    queueMicrotask(() => { if (!controller.signal.aborted) void load(controller.signal); });
+    return () => controller.abort();
+  }, [load]);
+  return { data, issue, loading, reload: load };
+}
+
+function useMutation() {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  async function act(work: () => Promise<void>) {
+    setBusy(true); setError(""); setMessage("");
+    try { await work(); }
+    catch (error) { setError((error as Error).message); }
+    finally { setBusy(false); }
+  }
+  return { busy, error, message, setMessage, act };
+}
+
+function Feedback({ locale, error, message, loading }: { locale: Locale; error?: string; message?: string; loading?: boolean }) {
+  return <>{error && <p className="notice" role="alert">{issueText(locale, error)}</p>}
+    {message && <p className="notice" role="status">{message}</p>}
+    {loading && <p role="status">{pick(locale, "Loading…", "جاري التحميل…")}</p>}
+  </>;
+}
+
+function Plan({ locale, plan }: { locale: Locale; plan: Tier }) {
+  const [en, ar] = planNames[plan];
+  return <>{pick(locale, en, ar)}</>;
+}
+
+export function Pricing({ locale }: { locale: Locale }) {
+  const t = (en: string, ar: string) => pick(locale, en, ar);
+  const catalog = useRemote<{ environment: "test" | "live" | null; offers: Offer[] }>("/api/billing?catalogue=1");
+  const [currency, setCurrency] = useState<"EGP" | "USD">("EGP");
+  const options = catalog.data?.offers.filter((offer) => offer.currency === currency) ?? [];
+  const details = {
+    free: t("Browse visual assets and prepare creative drafts.", "تصفّح الأصول البصرية وجهّز المسودات."),
+    pro: t("Higher usage limits for regular creative work.", "حدود استخدام أعلى للعمل الإبداعي المنتظم."),
+    premium: t("Our highest workspace limits for demanding projects.", "أعلى حدود مساحة عمل للمشاريع الكبيرة."),
+  };
+  return <>
+    <PageHeading title={t("Plans & credits", "الباقات والأرصدة")} description={t("Choose a workspace plan and add credits when you need them.", "اختر باقة وأضف أرصدة حسب احتياجك.")} />
+    {catalog.data?.environment === "test" && <p className="notice">{t("Payment test mode", "وضع اختبار الدفع")}</p>}
+    {(!catalog.data?.environment && !catalog.loading) && <p className="notice">{t("Paid checkout is currently closed.", "الدفع للباقات المدفوعة مغلق حاليًا.")}</p>}
+    <Feedback locale={locale} error={catalog.issue} loading={catalog.loading} />
+    <div className="filters" aria-label={t("Currency", "العملة")}>
+      {(["EGP", "USD"] as const).map((code) => <button key={code} type="button" aria-pressed={currency === code} onClick={() => setCurrency(code)}>{code}</button>)}
+    </div>
+    <div className="card-grid pricing-grid">
+      {tiers.map((plan) => {
+        const offer = options.find((item) => item.plan === plan);
+        return <article className={`panel plan ${plan === "pro" ? "plan-featured" : ""}`} key={plan}>
+          <h2><Plan locale={locale} plan={plan} /></h2>
+          <div className="price"><strong>{plan === "free" ? money(0, currency, locale)
+            : offer ? money(offer.amount, currency, locale) : t("Unavailable", "غير متاح")}</strong>
+            {offer && <small>{t("every", "كل")} {offer.days} {t("days", "يوم")}</small>}</div>
+          <p>{details[plan]}</p>
+          {offer && <p>{offer.credits} {t("credits per billing period", "رصيد لكل فترة فوترة")}</p>}
+          <div className="card-actions">{offer ? <Link className="button primary" href={href(locale, "billing", { offer: offer.id })}>{t("Review subscription", "راجع الاشتراك")}</Link>
+            : plan === "free" && <Link className="button secondary" href={href(locale, "account")}>{t("Open account", "افتح الحساب")}</Link>}</div>
+        </article>;
+      })}
+    </div>
+    {options.some((item) => item.kind === "credits") && <section className="section">
+      <h2>{t("Credit packs", "باقات الرصيد")}</h2>
+      <div className="card-grid">{options.filter((item) => item.kind === "credits").map((offer) => <article className="panel" key={offer.id}>
+        <h2>{offer.name}</h2><p>{offer.credits} {t("credits", "رصيد")} · {money(offer.amount, currency, locale)}</p>
+        <Link className="button secondary" href={href(locale, "billing", { offer: offer.id })}>{t("Review purchase", "راجع الشراء")}</Link>
+      </article>)}</div>
+    </section>}
+  </>;
+}
+
+type AccountData = { ready: boolean; email?: string; name?: string; level?: string; factorId?: string | null };
+export function Account({ locale }: { locale: Locale }) {
+  const t = (en: string, ar: string) => pick(locale, en, ar);
+  const query = useSearchParams();
+  const account = useRemote<AccountData>("/api/account");
+  const change = useMutation();
+  const [mfa, setMfa] = useState<{ factorId: string; secret: string }>();
+  const recovery = query.get("recovery") === "ok";
+  const returning = query.get("next");
+  const billingReturn = returning && /^[0-9a-f-]{36}$/i.test(returning) ? href(locale, "billing", { offer: returning }) : undefined;
+
+  function sign(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const button = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
+    const action = button?.value ?? "login";
+    void change.act(async () => {
+      await call("/api/account", { action, email: form.get("email"), password: form.get("password") });
+      if (action === "login") {
+        if (billingReturn) window.location.assign(billingReturn);
+        else await account.reload();
+      } else change.setMessage(t("Check your email for the next step.", "راجع بريدك للخطوة التالية."));
+    });
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>, action: string) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    void change.act(async () => {
+      await call("/api/account", { action, ...Object.fromEntries(data) });
+      if (action === "mfa-verify") setMfa(undefined);
+      if (action === "password") change.setMessage(t("Password updated. Sign in again.", "كلمة المرور اتحدثت. سجّل الدخول مرة تانية."));
+      await account.reload();
+    });
+  }
+
+  return <>
+    <PageHeading title={t("Account", "الحساب")} description={t("Sign in and manage your profile and security.", "سجّل الدخول وأدر ملفك وأمان حسابك.")} />
+    <Feedback locale={locale} error={change.error || (account.issue === "sign_in_required" ? "" : account.issue)} message={change.message} loading={account.loading} />
+    {review || account.data?.ready === false ? <p className="notice">{t("Account access is available in a configured environment.", "الحسابات متاحة في بيئة متصلة بالخدمة.")}</p> : null}
+    {account.issue === "sign_in_required" && <form className="panel form-stack account-form" onSubmit={sign}>
+      <label>{t("Email", "البريد الإلكتروني")}<input name="email" type="email" required maxLength={254} autoComplete="email" /></label>
+      <label>{t("Password", "كلمة المرور")}<input name="password" type="password" minLength={8} autoComplete="current-password" /></label>
+      <div className="card-actions">
+        <button className="button primary" value="login" disabled={change.busy}>{t("Sign in", "دخول")}</button>
+        <button className="button secondary" value="signup" disabled={change.busy}>{t("Create account", "أنشئ حسابًا")}</button>
+        <button className="button secondary" value="recovery" disabled={change.busy}>{t("Reset password", "استرجاع كلمة المرور")}</button>
+      </div>
+    </form>}
+    {account.data?.email && <>
+      <div className="toolbar"><strong>{account.data.email}</strong>
+        <button className="button secondary" type="button" disabled={change.busy} onClick={() => void change.act(async () => {
+          await call("/api/account", { action: "logout" }); await account.reload();
+        })}>{t("Sign out", "خروج")}</button></div>
+      <div className="card-grid">
+        <form className="panel form-stack" onSubmit={(event) => submit(event, "profile")}>
+          <h2>{t("Profile", "الملف الشخصي")}</h2><label>{t("Display name", "اسم العرض")}<input name="name" defaultValue={account.data.name} maxLength={80} required /></label>
+          <button className="button secondary" disabled={change.busy}>{t("Save profile", "احفظ الملف")}</button>
+        </form>
+        <form className="panel form-stack" onSubmit={(event) => submit(event, "password")}>
+          <h2>{t("Change password", "تغيير كلمة المرور")}</h2>
+          {!recovery && <label>{t("Current password", "كلمة المرور الحالية")}<input name="currentPassword" type="password" autoComplete="current-password" required /></label>}
+          <label>{t("New password", "كلمة المرور الجديدة")}<input name="password" type="password" autoComplete="new-password" minLength={12} required /></label>
+          <button className="button secondary" disabled={change.busy}>{t("Update password", "حدّث كلمة المرور")}</button>
+        </form>
+        <section className="panel form-stack">
+          <h2>{t("Authenticator", "تطبيق المصادقة")}</h2>
+          {account.data.level === "aal2" ? <p>{t("Two-factor verification is active.", "التحقق الثنائي فعال.")}</p>
+            : mfa || account.data.factorId ? <form className="form-stack" onSubmit={(event) => submit(event, "mfa-verify")}>
+              {mfa && <p>{t("Add this key to your authenticator app.", "ضيف المفتاح ده لتطبيق المصادقة.")} <code className="wrap-code">{mfa.secret}</code></p>}
+              <input type="hidden" name="factorId" value={mfa?.factorId ?? account.data.factorId ?? ""} />
+              <label>{t("Verification code", "رمز التحقق")}<input name="code" inputMode="numeric" pattern="[0-9]{6}" required /></label>
+              <button className="button secondary" disabled={change.busy}>{t("Verify", "تحقق")}</button>
+            </form> : <button className="button secondary" disabled={change.busy} onClick={() => void change.act(async () => {
+              setMfa(await call("/api/account", { action: "mfa-enroll" }));
+            })}>{t("Set up two-factor verification", "فعّل التحقق الثنائي")}</button>}
+        </section>
+      </div>
+    </>}
+  </>;
+}
+
+type Billing = { ready: boolean; environment: "test" | "live" | null; plan?: { id: Tier };
+  balance: { available: number; reserved: number };
+  subscriptions: { id: string; plan_id: Tier; state: string; paid_through: string; cancel_requested_at: string | null }[];
+  transactions: { amount_minor: number; currency: Offer["currency"]; status: string; occurred_at: string }[];
+  orders: { id: string; status: string; created_at: string }[] };
+
+export function Billing({ locale }: { locale: Locale }) {
+  const t = (en: string, ar: string) => pick(locale, en, ar);
+  const query = useSearchParams();
+  const selected = query.get("offer");
+  const data = useRemote<Billing>("/api/billing");
+  const catalog = useRemote<{ offers: Offer[] }>("/api/billing?catalogue=1");
+  const change = useMutation();
+  const offer = catalog.data?.offers.find(({ id }) => id === selected);
+  const checkoutOpen = Boolean(data.data?.environment);
+  const [confirm, setConfirm] = useState<string>();
+  const date = (value: string) => new Date(value).toLocaleDateString(locale);
+
+  function checkout(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!offer) return;
+    const form = new FormData(event.currentTarget);
+    void change.act(async () => {
+      const { url } = await call<{ url: string }>("/api/billing", { action: "checkout", offerId: offer.id, locale,
+        ...Object.fromEntries(form) });
+      if (new URL(url).origin !== "https://accept.paymob.com") throw new Error("unavailable");
+      window.location.assign(url);
+    });
+  }
+
+  return <>
+    <PageHeading title={t("Billing", "الفوترة")} description={t("Review your plan, credits, and payment history.", "راجع الباقة والأرصدة وسجل المدفوعات.")} />
+    <Feedback locale={locale} loading={data.loading} error={change.error || (data.issue === "sign_in_required" ? "" : data.issue)} message={change.message} />
+    {(review || data.data?.ready === false) && <p className="notice">{t("Billing access is available in a configured environment.", "الفوترة متاحة في بيئة متصلة بالخدمة.")}</p>}
+    {data.issue === "sign_in_required" && <Link className="button primary" href={href(locale, "account", selected ? { next: selected } : undefined)}>{t("Sign in to continue", "سجّل الدخول للمتابعة")}</Link>}
+    {data.data?.ready && <>
+      {data.data.environment === "test" && <p className="notice">{t("Payment test mode", "وضع اختبار الدفع")}</p>}
+      <div className="toolbar"><p><strong><Plan locale={locale} plan={data.data.plan?.id ?? "free"} /></strong> · {data.data.balance.available} {t("available credits", "رصيد متاح")}</p>
+        <Link className="button secondary" href={href(locale, "pricing")}>{t("View offers", "عرض الباقات")}</Link></div>
+      {offer && data.data.environment && <form className="panel form-stack account-form" onSubmit={checkout}>
+        <h2>{offer.name} · {money(offer.amount, offer.currency, locale)}</h2>
+        {offer.days && <p>{t("Renews every", "يتجدد كل")} {offer.days} {t("days until canceled.", "يوم حتى الإلغاء.")}</p>}
+        <div className="form-row">
+          <label>{t("First name", "الاسم الأول")}<input name="firstName" autoComplete="given-name" maxLength={60} required /></label>
+          <label>{t("Last name", "اسم العائلة")}<input name="lastName" autoComplete="family-name" maxLength={60} required /></label>
+        </div>
+        <label>{t("Phone with country code", "رقم الهاتف بمفتاح الدولة")}<input name="phone" type="tel" placeholder="+201…" autoComplete="tel" required /></label>
+        <label>{t("Two-letter billing country", "رمز بلد الفوترة بحرفين")}<input name="country" maxLength={2} defaultValue={offer.currency === "EGP" ? "EG" : undefined} autoComplete="country" required /></label>
+        <label className="check-label"><input type="checkbox" name="consent" value={billingTermsVersion} required />
+          <span>{t("I accept the", "أوافق على")} <Link className="inline-link" href={href(locale, "terms")}>{t("Terms", "الشروط")}</Link> {t("and", "و")} <Link className="inline-link" href={href(locale, "refunds")}>{t("Refund Policy", "سياسة الاسترداد")}</Link>.</span>
+        </label>
+        <button className="button primary" disabled={change.busy}>{t("Continue to Paymob", "تابع إلى Paymob")}</button>
+      </form>}
+      <section className="section"><h2>{t("Subscriptions", "الاشتراكات")}</h2>
+        {data.data.subscriptions.length === 0 && <p className="empty">{t("No subscriptions yet.", "مفيش اشتراكات لسه.")}</p>}
+        <ul className="generation-jobs">{data.data.subscriptions.map((sub) => <li className="panel generation-job" key={sub.id}>
+          <div><strong><Plan locale={locale} plan={sub.plan_id} /></strong><p>{sub.state} · {t("Paid through", "مدفوع حتى")} {date(sub.paid_through)}</p></div>
+          {sub.state === "active" && checkoutOpen && (confirm === sub.id
+            ? <div className="card-actions">
+              <button className="button secondary" onClick={() => setConfirm(undefined)}>{t("Keep subscription", "احتفظ بالاشتراك")}</button>
+              <button className="button primary" disabled={change.busy} onClick={() => void change.act(async () => {
+                await call("/api/billing", { action: "cancel", id: sub.id }); setConfirm(undefined); await data.reload();
+              })}>{t("Confirm cancellation", "أكّد الإلغاء")}</button></div>
+            : <button className="button secondary" onClick={() => setConfirm(sub.id)}>{t("Stop renewal", "أوقف التجديد")}</button>)}
+        </li>)}</ul>
+      </section>
+      <section className="section"><h2>{t("Payment history", "سجل الدفع")}</h2>
+        {data.data.transactions.length === 0 && <p className="empty">{t("Verified payments will appear here.", "المدفوعات المؤكدة هتظهر هنا.")}</p>}
+        <ul className="generation-jobs">{data.data.transactions.map((item, index) => <li className="panel generation-job" key={index}>
+          <strong>{money(item.amount_minor, item.currency, locale)}</strong><span>{item.status} · {date(item.occurred_at)}</span>
+        </li>)}</ul>
+        {data.data.orders.some((order) => ["creating","open","review"].includes(order.status)) && <p className="notice">{t("Some orders are awaiting confirmation. Refresh to check again.", "بعض الطلبات في انتظار التأكيد. حدّث الصفحة للمراجعة.")}</p>}
+      </section>
+    </>}
+  </>;
+}
+
+export function Files({ locale }: { locale: Locale }) {
+  const t = (en: string, ar: string) => pick(locale, en, ar);
+  const data = useRemote<{ ready: boolean; files: { id: string; display_name: string; mime_type: string; byte_size: number }[] }>("/api/files");
+  const change = useMutation();
+  function upload(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const file = new FormData(form).get("file");
+    if (!(file instanceof File) || !file.size) return;
+    void change.act(async () => {
+      const result = await fetch("/api/files?" + new URLSearchParams({ name: file.name }), { method: "POST", body: file, headers: { "Content-Type": file.type } });
+      if (!result.ok) throw new Error((await result.json()).error);
+      form.reset();
+      await data.reload();
+    });
+  }
+  return <>
+    <PageHeading title={t("Private files", "الملفات الخاصة")} description={t("Upload reference images and download your own workspace files.", "ارفع الصور المرجعية ونزّل ملفات مساحة عملك.")} />
+    <Feedback locale={locale} loading={data.loading} error={change.error || (data.issue === "sign_in_required" ? "" : data.issue)} />
+    {(review || data.data?.ready === false) && <p className="notice">{t("Private uploads require a configured workspace.", "الرفع الخاص يحتاج مساحة عمل متصلة بالخدمة.")}</p>}
+    {data.issue === "sign_in_required" && <Link className="button primary" href={href(locale, "account")}>{t("Sign in", "سجّل الدخول")}</Link>}
+    {data.data?.ready && <>
+      <form className="panel project-form" onSubmit={upload}>
+        <label>{t("Reference image", "الصورة المرجعية")}<input name="file" type="file" accept="image/jpeg,image/png,image/webp" required /></label>
+        <button className="button primary" disabled={change.busy}>{t("Upload image", "ارفع الصورة")}</button>
+      </form>
+      {data.data.files.length === 0 && <p className="empty">{t("No files uploaded yet.", "مفيش ملفات مرفوعة لسه.")}</p>}
+      <ul className="generation-jobs">{data.data.files.map((file) => <li key={file.id} className="panel generation-job"><div><strong dir="auto">{file.display_name}</strong>
+        <p>{Math.ceil(file.byte_size / 1024)} KB · {file.mime_type}</p></div>
+        <a className="button secondary" href={`/api/files/${file.id}`}>{t("Download", "نزّل")}</a></li>)}</ul>
+    </>}
+  </>;
+}
+
+type Dashboard = {
+  totals: { users: number; subscribers: number; files: number };
+  workspaces: { id: string; email: string; paused: boolean; billing_hold: boolean }[];
+  subscriptions: { id: string; environment: string; plan_id: Tier; state: string; paid_through: string }[];
+  files: { id: string; display_name: string | null; mime_type: string; hidden_at: string | null }[];
+  revenue: { currency: Offer["currency"]; status: string; amount_minor: string; count: number }[];
+  jobs: { model_id: string; mode: string; state: string; count: number; ceiling_microusd: string; verified_microusd: string | null }[];
+  audit: { action: string; created_at: string }[];
+  recentUsage: { id: string; provider_request_id: string; provider_billable_units: string | null; verified_cost_microusd: number | null }[];
+  orders: { id: string; environment: string; status: string; kind: string; amount_minor: number; currency: Offer["currency"] }[];
+};
+
+function Report({ title, children }: { title: string; children: ReactNode }) {
+  return <section className="section panel"><h2>{title}</h2><div className="admin-report">{children}</div></section>;
+}
+
+export function Admin({ locale }: { locale: Locale }) {
+  const t = (en: string, ar: string) => pick(locale, en, ar);
+  const dash = useRemote<Dashboard>("/api/admin");
+  const change = useMutation();
+  const [cancelId, setCancelId] = useState<string>();
+  function verifyCost(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const values = new FormData(event.currentTarget);
+    void change.act(async () => {
+      await call("/api/admin", { action: "verify-cost", id: values.get("id"), providerRequestId: values.get("providerRequestId"),
+        actualMicrousd: Number(values.get("actualMicrousd")) });
+      await dash.reload();
+    });
+  }
+  function manage(action: string, id: string) {
+    void change.act(async () => { await call("/api/admin", { action, id }); await dash.reload(); });
+  }
+  const data = dash.data;
+  return <>
+    <PageHeading title={t("Administration", "الإدارة")} description={t("Manage access and review billing, content, and usage.", "أدر الوصول وراجع الفوترة والمحتوى والاستخدام.")} />
+    <Feedback locale={locale} error={change.error || dash.issue} loading={dash.loading} />
+    {review && <p className="notice">{t("Administration requires a staff account and two-factor verification.", "الإدارة تتطلب حساب فريق وتحققًا ثنائيًا.")}</p>}
+    {dash.issue === "admin_mfa_required" && <Link className="button primary" href={href(locale, "account")}>{t("Open account security", "افتح إعدادات أمان الحساب")}</Link>}
+    {data && <>
+      <div className="card-grid">{([[data.totals.users, t("Verified users", "مستخدمون موثقون")],
+        [data.totals.subscribers, t("Paid subscribers", "مشتركون مدفوعون")], [data.totals.files, t("Stored uploads", "ملفات محفوظة")]] as const)
+        .map(([n, label]) => <article className="panel" key={label}><strong className="price">{n}</strong><p>{label}</p></article>)}</div>
+      <Report title={t("Workspace access", "وصول مساحات العمل")}>{data.workspaces.map((item) => <div className="generation-job" key={item.id}>
+        <span>{item.email}{item.billing_hold ? " · " + t("Billing hold", "تعليق الفوترة") : ""}</span>
+        <button className="button secondary" disabled={change.busy} onClick={() => manage(item.paused ? "resume-generation" : "pause-generation", item.id)}>
+          {item.paused ? t("Resume generation", "استأنف التوليد") : t("Pause generation", "أوقف التوليد")}
+        </button></div>)}</Report>
+      <Report title={t("Recent subscriptions", "آخر الاشتراكات")}>{data.subscriptions.map((item) => <div className="generation-job" key={item.id}>
+        <p><Plan locale={locale} plan={item.plan_id} /> · {item.state} · {item.environment} · {new Date(item.paid_through).toLocaleDateString(locale)}</p>
+        {item.state === "active" && (cancelId === item.id
+          ? <button className="button primary" disabled={change.busy} onClick={() => manage("cancel-subscription", item.id)}>{t("Confirm stop renewal", "أكّد إيقاف التجديد")}</button>
+          : <button className="button secondary" onClick={() => setCancelId(item.id)}>{t("Stop renewal", "أوقف التجديد")}</button>)}
+      </div>)}</Report>
+      <Report title={t("Content", "المحتوى")}>{data.files.map((item) => <div className="generation-job" key={item.id}>
+        <span>{item.display_name ?? item.mime_type}</span>
+        <button className="button secondary" disabled={change.busy} onClick={() => manage(item.hidden_at ? "restore-file" : "hide-file", item.id)}>
+          {item.hidden_at ? t("Restore download", "أعد إتاحة التنزيل") : t("Hide file", "أخفِ الملف")}</button></div>)}</Report>
+      <Report title={t("Payment totals · 30 days", "المدفوعات · آخر ٣٠ يومًا")}>{data.revenue.map((item) => <p key={item.currency + item.status}>
+        {money(Number(item.amount_minor), item.currency, locale)} · {item.status} · {item.count}</p>)}</Report>
+      <Report title={t("Usage · 30 days", "الاستخدام · آخر ٣٠ يومًا")}>{data.jobs.map((item) => <p key={item.mode + item.model_id + item.state}>
+        {item.model_id} · {item.mode} · {item.state} · {item.count} · {t("ceiling", "الحد المحجوز")} ${(Number(item.ceiling_microusd) / 1e6).toFixed(3)}
+        {item.verified_microusd !== null ? " · " + t("verified", "مؤكد") + " $" + (Number(item.verified_microusd) / 1e6).toFixed(3) : ""}</p>)}</Report>
+      {data.recentUsage.length > 0 && <Report title={t("Verify invoiced generation cost", "راجع تكلفة التوليد في الفاتورة")}>
+        {data.recentUsage.map((job) => <form className="project-form" key={job.id} onSubmit={verifyCost}>
+          <p className="wrap-code">{job.provider_request_id} · {job.provider_billable_units ?? "—"} {t("units", "وحدة")}</p>
+          <input type="hidden" name="id" value={job.id} />
+          <input type="hidden" name="providerRequestId" value={job.provider_request_id} />
+          <label>{t("Cost in USD microdollars", "التكلفة بجزء من مليون دولار")}<input name="actualMicrousd" type="number" required min={0}
+            max={1_000_000_000} step={1} defaultValue={job.verified_cost_microusd ?? undefined} /></label>
+          <button className="button secondary" disabled={change.busy}>{t("Record cost", "سجّل التكلفة")}</button>
+        </form>)}
+      </Report>}
+      <Report title={t("Orders for reconciliation", "طلبات قيد التسوية")}>{data.orders.map((item) => <p key={item.id}>
+        {money(item.amount_minor, item.currency, locale)} · {item.kind} · {item.status} · {item.environment}</p>)}</Report>
+      <Report title={t("Audit trail", "سجل المراجعة")}>{data.audit.map((item, i) => <p key={i}>{item.action} · {new Date(item.created_at).toLocaleString(locale)}</p>)}</Report>
+    </>}
+  </>;
+}

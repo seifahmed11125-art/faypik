@@ -1,0 +1,49 @@
+name: Encrypted Faypik recovery snapshot
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: faypik-backup
+  cancel-in-progress: false
+jobs:
+  backup:
+    if: vars.FAYPIK_BACKUPS_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: production-backup
+    env:
+      DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+      SOURCE_ENDPOINT: ${{ secrets.SUPABASE_S3_ENDPOINT }}
+      SOURCE_REGION: ${{ vars.SUPABASE_S3_REGION }}
+      SOURCE_KEY: ${{ secrets.SUPABASE_S3_ACCESS_KEY }}
+      SOURCE_SECRET: ${{ secrets.SUPABASE_S3_SECRET_KEY }}
+      DESTINATION_BUCKET: ${{ vars.BACKUP_BUCKET }}
+      DESTINATION_REGION: ${{ vars.BACKUP_REGION }}
+      DESTINATION_KEY: ${{ secrets.BACKUP_AWS_ACCESS_KEY_ID }}
+      DESTINATION_SECRET: ${{ secrets.BACKUP_AWS_SECRET_ACCESS_KEY }}
+      AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
+    steps:
+      - name: Install encryption tool
+        run: sudo apt-get update -qq && sudo apt-get install -y age
+      - name: Snapshot database and private media into an encrypted archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          for variable in DATABASE_URL SOURCE_ENDPOINT SOURCE_REGION SOURCE_KEY SOURCE_SECRET DESTINATION_BUCKET DESTINATION_REGION DESTINATION_KEY DESTINATION_SECRET AGE_RECIPIENT; do
+            if [ -z "${!variable}" ]; then echo "Backup setting missing: $variable"; exit 1; fi
+          done
+          scratch="$(mktemp -d)"
+          trap 'rm -rf "$scratch"' EXIT
+          mkdir -p "$scratch/recovery/objects"
+          docker run --rm --network host -e DATABASE_URL postgres:17-alpine sh -ec '
+            pg_dump --dbname="$DATABASE_URL" --format=custom --no-owner --no-acl
+          ' > "$scratch/recovery/database.dump"
+          for bucket in workspace-assets generation-outputs; do
+            AWS_ACCESS_KEY_ID="$SOURCE_KEY" AWS_SECRET_ACCESS_KEY="$SOURCE_SECRET" AWS_DEFAULT_REGION="$SOURCE_REGION"               aws s3 sync "s3://$bucket" "$scratch/recovery/objects/$bucket" --endpoint-url "$SOURCE_ENDPOINT" --no-progress
+          done
+          stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+          tar -C "$scratch/recovery" -czf - . | age --recipient "$AGE_RECIPIENT" --output "$scratch/recovery.tar.gz.age"
+          AWS_ACCESS_KEY_ID="$DESTINATION_KEY" AWS_SECRET_ACCESS_KEY="$DESTINATION_SECRET" AWS_DEFAULT_REGION="$DESTINATION_REGION"             aws s3 cp "$scratch/recovery.tar.gz.age" "s3://$DESTINATION_BUCKET/faypik/$stamp.tar.gz.age" --no-progress

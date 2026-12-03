@@ -1,0 +1,103 @@
+import { expect, test } from "@playwright/test";
+
+test("hero search, favorites and original storage key survive navigation and reload", async ({ page }) => {
+  await page.addInitScript(() => window.localStorage.setItem("formora-saved", "[9]"));
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Create beyond vision." })).toBeVisible();
+  await page.getByRole("searchbox", { name: "Search visual assets" }).fill("architecture");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await expect(page.getByText("Desert architecture")).toBeVisible();
+  await expect(page.getByText("Editorial muse")).toHaveCount(0);
+  await page.getByRole("button", { name: "Save to favorites · Desert architecture" }).click();
+  await expect(page.getByRole("button", { name: "Remove from favorites · Desert architecture" })).toBeVisible();
+  await page.getByRole("link", { name: "My Assets" }).click();
+  await expect(page).toHaveURL(/\/en\/saved$/);
+  await page.reload();
+  await expect(page.getByText("Editorial muse")).toBeVisible();
+  await expect(page.getByText("Desert architecture")).toBeVisible();
+  await page.getByRole("button", { name: "Remove from favorites · Desert architecture" }).click();
+  await expect(page.getByText("Desert architecture")).toHaveCount(0);
+});
+
+test("video model opens a preselected studio with a persistent editable project draft", async ({ page }) => {
+  await page.goto("/en/projects");
+  await page.getByLabel("Project name").fill("Editorial campaign");
+  await page.getByRole("button", { name: "Create project" }).click();
+  await expect(page.getByRole("heading", { name: "Editorial campaign" })).toBeVisible();
+  await page.getByRole("link", { name: "Model Hub" }).click();
+  await page.getByRole("button", { name: "Video", exact: true }).click();
+  await page.getByRole("searchbox", { name: "Search models" }).fill("Veo 3.1");
+  await page.getByRole("link", { name: "Open in studio" }).click();
+  await expect(page.getByRole("combobox", { name: "Model", exact: true })).toHaveValue("Veo 3.1");
+  await page.getByRole("textbox", { name: "Prompt", exact: true }).fill("Slow camera track through a blue glass sculpture.");
+  await page.getByRole("combobox", { name: "Duration", exact: true }).selectOption("10");
+  await page.getByRole("button", { name: "Review draft" }).click();
+  await expect(page.getByRole("heading", { name: "Draft review" })).toBeVisible();
+  await page.getByRole("combobox", { name: "Project", exact: true }).selectOption({ label: "Editorial campaign" });
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page.getByRole("status")).toHaveText("Draft saved to project.");
+  await page.getByRole("link", { name: "Projects", exact: true }).click();
+  await page.getByRole("link", { name: "Slow camera track through a blue glass sculpture." }).click();
+  await expect(page).toHaveURL(/\/en\/video\?.*draft=/);
+  await page.reload();
+  await expect(page.getByRole("combobox", { name: "Duration", exact: true })).toHaveValue("10");
+  await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue("Slow camera track through a blue glass sculpture.");
+  await page.getByRole("textbox", { name: "Prompt", exact: true }).fill("Updated brief.");
+  await page.getByRole("button", { name: "Review draft" }).click();
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await page.getByRole("link", { name: "Projects", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Updated brief." })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Slow camera track through a blue glass sculpture." })).toHaveCount(0);
+});
+
+test("pricing switches currency and Arabic retains the current route", async ({ page }) => {
+  await page.goto("/en/pricing");
+  await expect(page.getByRole("heading", { name: "Free", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Pro", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Premium", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "USD" }).click();
+  await expect(page.getByText("$0.00", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Switch to Arabic" }).click();
+  await expect(page).toHaveURL(/\/ar\/pricing$/);
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  await expect(page.getByRole("heading", { name: "الباقات والأرصدة" })).toBeVisible();
+});
+
+test("mobile menu supports keyboard dismissal and navigation at 360 pixels", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/en");
+  const trigger = page.getByRole("button", { name: "Open menu" });
+  await trigger.click();
+  await expect(page.getByRole("dialog", { name: "Navigation" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Navigation" })).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await page.getByRole("dialog").getByRole("link", { name: "Image Studio" }).click();
+  await expect(page.getByRole("heading", { name: "Image Studio" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+});
+
+test("workspace layouts avoid horizontal overflow in English and Arabic", async ({ page }) => {
+  for (const width of [360, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const locale of ["en", "ar"]) {
+      for (const route of ["", "/image", "/video", "/models", "/pricing", "/projects", "/library", "/account", "/billing", "/files", "/privacy"]) {
+        await page.goto(`/${locale}${route}`);
+        await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth), `${locale}${route} at ${width}px`).toBe(width);
+      }
+    }
+  }
+});
+
+test("generation beta is reachable from the studio with the provider off by default", async ({ page, request }) => {
+  await page.goto("/en/video");
+  await page.getByRole("link", { name: "Open generation beta" }).click();
+  await expect(page).toHaveURL(/\/en\/generate\?model=wan-22$/);
+  await expect(page.getByRole("heading", { name: "Generation beta" })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Generation is disabled" })).toBeVisible();
+  const response = await request.get("/api/generation");
+  expect(response.status()).toBe(503);
+  expect(await response.json()).toEqual({ error: "generation_disabled" });
+});

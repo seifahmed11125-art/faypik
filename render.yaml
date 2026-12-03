@@ -1,0 +1,72 @@
+envVarGroups:
+  - name: faypik-server
+    envVars:
+      - key: NODE_VERSION
+        value: 24.22.3
+      - key: FAYPIK_DEPLOYMENT_ENV
+        value: production
+      - key: FAYPIK_APP_ORIGIN
+        sync: false
+      - key: NEXT_PUBLIC_SUPABASE_URL
+        sync: false
+      - key: NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: FAYPIK_DATABASE_URL
+        sync: false
+      - key: FAYPIK_DATABASE_TLS
+        value: require
+      - key: FAYPIK_BILLING_ENABLED
+        value: "false"
+      - key: FAYPIK_BILLING_LIVE_APPROVED
+        value: "false"
+      - key: FAYPIK_CHECKOUT_PAUSED
+        value: "true"
+      - key: FAYPIK_COMMERCIAL_APPROVED
+        value: "false"
+      - key: FAYPIK_GENERATION_MODE
+        value: "off"
+      - key: FAYPIK_LIVE_APPROVED
+        value: "false"
+      - key: FAYPIK_SIGNUPS_CLOSED
+        value: "true"
+      - key: FAYPIK_PUBLIC_INDEXING
+        value: "false"
+
+services:
+  - type: web
+    name: faypik
+    runtime: node
+    plan: 0.5c-512mb
+    region: frankfurt
+    autoDeployTrigger: "off"
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm run start -- --hostname 0.0.0.0
+    healthCheckPath: /api/health
+    envVars:
+      - fromGroup: faypik-server
+
+  # Create these workers only at the corresponding approved launch gate.
+  # Each is a separately billed service when provisioned.
+  # type: worker
+  # name: faypik-generation
+  # runtime: node
+  # plan: 0.5c-512mb
+  # region: frankfurt
+  # autoDeployTrigger: "off"
+  # buildCommand: npm ci --include=dev
+  # startCommand: npm run worker
+  # envVars:
+  #   - fromGroup: faypik-server
+  #
+  # type: worker
+  # name: faypik-billing
+  # runtime: node
+  # plan: 0.5c-512mb
+  # region: frankfurt
+  # autoDeployTrigger: "off"
+  # buildCommand: npm ci --include=dev
+  # startCommand: npm run worker:billing
+  # envVars:
+  #   - fromGroup: faypik-server

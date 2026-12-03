@@ -1,0 +1,8 @@
+# V0.2 visual & model upgrade — 2026-11-26
+- Working name faypik retained until user selects and clears a trademark/domain.
+- Embedded WebP concept imagery generated for this prototype, not licensed stock listings or model-specific samples. Original vector illustrations retained. Do not claim download or commercial stock licensing until rights workflow is implemented.
+- 37 versioned catalogue entries, image/video filters, text search and selection into the studio. Catalogue metadata in model-catalog.json. All entries disabled for production until endpoint schema, credentials, region, pricing, acceptable use, resale permissions, and smoke tests are verified. Kling 4.0 / Flash marked early access conservatively.
+- Tiers are editorial use-case hints, not cost or quality measurements. No API calls, real payments, or generation results. Studio controls are illustrative; replace with provider-derived schema before enabling.
+- Motion: short CSS entrance and hover transitions; respects prefers-reduced-motion; no autoplay, heavy animation library, or external asset fetch in preview. Use responsive local image variants, next/image, server/client boundaries and performance budget in Next.js.
+- Codex: preserve commercial/global pricing and Egyptian payments, Founder/admin role, scoped MCP, ledger, security, and approvals from original blueprint. Use versioned model registry + approved per-mode endpoint records; add scheduled discovery and admin approval, no automatic publishing. No provider secrets in browser.
+- Naming candidates for review: Veytrix, Orvexa, Motyra, Vistrune, Creovant, Artivox, Velquor, Fraymora. These are unverified creative proposals; do not purchase or rebrand before availability/legal review.

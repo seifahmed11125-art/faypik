@@ -1,0 +1,87 @@
+# Faypik commercial deployment
+
+Use separate staging and production credentials and projects. The owner-only Site is a browser review surface. The application, generation worker and billing reconciler run as Node services. No provider accounts, paid plans, production infrastructure or deployments are created by this repository.
+
+## Accounts and monthly budget
+
+| Service | Purpose | Starting estimate |
+| --- | --- | --- |
+| GitHub private repository | Source, branch protection and CI | $0 on a suitable GitHub Free account, with plan-specific Actions limits |
+| Supabase Pro | Auth, PostgreSQL, private object storage and scheduled database backups | $25/month for the first project |
+| Render web service and two background workers | Next.js plus durable generation and billing processing | $21/month at three $7 small instances. Allow about $39/month if the web service needs a $25 size |
+| SMTP provider | Supabase login, signup and recovery emails | Budget $0–$20/month depending on sending volume and provider |
+| Sentry and independently owned object storage | Redacted error ingestion and encrypted recovery snapshots | Budget $0–$15/month at low volume, excluding material egress and retained backup growth |
+| Domain and transactional DNS | Branded HTTPS and authenticated mail | Budget $10–$30/year depending on registrar and extension |
+
+**Planning total:** approximately **$46–$100/month** at initial low traffic, plus domain, AI, gateway fees, tax, and overages. Staging, a larger database, point-in-time recovery and more workers add costs. Confirm exact billing in your region. Load-test 512 MB instances before production. Render can scale the web and workers independently. Keep PostgreSQL and Node services in nearby regions and use the project's TLS-capable session pooler when needed. [Render pricing](https://render.com/pricing) · [Supabase pricing](https://supabase.com/pricing) · [Sentry pricing](https://sentry.io/pricing/) · [S3 pricing](https://aws.amazon.com/s3/pricing/)
+
+**AI:** estimate from billable image/video units, not subscription revenue. Example before tax or overage: at the previously observed ~$0.003 per megapixel and $0.04 per 480p video second, 3,000 one-megapixel images and 500 five-second clips cost about $109/month in inference. Recheck both rates and provider billing units for your approved account before setting credit allowances. [FLUX pricing reference](https://fal.ai/learn/tools/flux-image-generation-api) · [Wan pricing](https://fal.ai/models/fal-ai/wan/v2.2-a14b/text-to-video) · [Generation guide](GENERATION.md)
+
+**Payments:** use an Egyptian Paymob merchant for EGP checkout and a Paymob-approved card integration for international acceptance. Enable USD only if your merchant has settlement and integration approval for it. Paymob subscription availability, recurring/MOTO integration, eligible card brands and foreign-issued cards, settlement currency, tax handling and fees must be confirmed with Paymob for your merchant. Each configured offer chooses its own exact integration. Use cards for recurring payments. If your merchant approves a wallet integration, use it for non-recurring packs. Verify what any cross-border card payments cost before claiming a margin. [Paymob Intention API](https://developers.paymob.com/paymob-docs/developers/intention-apis/create-intention) · [Paymob subscription setup](https://developers.paymob.com/paymob-docs/developers/subscription/create-subscription-plan)
+
+**Provider rights:** get the right contract for customer-facing use of generation models and licensed assets. Fal's standard terms restrict providing the service for third-party benefit. The concept library in this build uses approved Faypik artwork and has no third-party stock inventory. [fal terms](https://fal.ai/legal/terms-of-service)
+
+## 1. Push the private source repository
+
+The code includes GitHub Actions and a Render Blueprint. With a working GitHub connection and in the project directory, create a private repository in the selected owner account or attach an existing empty verified private remote.
+
+```sh
+git status
+gh auth status
+gh repo create YOUR_OWNER/faypik --private --source=. --remote=origin --push
+```
+
+When using an existing private repository, set its exact HTTPS URL as origin and push the intended branch. Confirm branch protection on main and require the CI workflow. The packaged Git bundle preserves the prepared commit. The sandbox's GitHub token was invalid, so there is no verified remote or remote GitHub action run yet.
+
+## 2. Configure staging
+
+1. Start local Supabase or provision a separate staging project after approval. Apply the SQL migrations in timestamp order. In local development use `npx supabase start` and `npx supabase migration up --local`. For managed staging, link the exact staging project reference then review and explicitly run `npx supabase db push`.
+2. Set the exact site origin and allowlist `<origin>/auth/confirm` in Supabase Auth. Enable email confirmation. Copy `supabase/templates/confirm.html` and `recovery.html` into the matching managed templates. Configure authenticated SMTP and verify SPF, DKIM and DMARC for the sending domain.
+3. Review and apply `supabase/ops/runtime-role.sql` with the migration role. Create a separate LOGIN role with a strong password in your secure operator session, grant `faypik_runtime` to it, and store its TLS connection string as `FAYPIK_DATABASE_URL`. Run the role probe and verify its permissions against staging. Use neither the migration user nor a browser key for app SQL.
+4. Keep the asset buckets private. The worker and file API need a server-side Supabase service key. Review bucket limits, object access and retention. Private downloads receive short-lived bearer URLs, so previous links remain usable until expiration.
+5. Sign up a staff member and confirm their email. Use SQL as operator to insert their confirmed Auth UUID into `private.staff(user_id, role)` with role `admin`. In **Account**, enroll TOTP and verify it. Reopen Account to verify subsequent sessions before using `/en/admin` or `/ar/admin`. A database migration identity is not the staff UI identity.
+6. Configure no-charge sandbox jobs on a development process if testing local rendering. To test Paymob, use HTTPS staging, **Paymob-issued test keys and test integrations**, and an isolated staging database. Staging checkout calls the real merchant test API. A signed callback and an authenticated transaction read must agree before access is granted. Follow the checkpoint list below.
+
+## 3. Configure plans, prices and limits
+
+The migration seeds Free, Pro, and Premium policy rows. Free generation starts at zero credits. Update `private.commercial_plans` through the migration/operator connection for the agreed Free monthly grant, concurrent and daily job counts, and storage. Usage limits apply to live generation. Credits purchased or granted with a paid period roll over under this implementation, subject to approved terms. A canceled plan remains entitled through its verified paid-through date.
+
+Register separately priced offers in `private.billing_offers`. Each offer includes `environment`, `kind`, `name`, integer `amount_minor`, `currency`, `credits` and exact `payment_method_id`. For a subscription additionally set `plan_id` (pro or premium), `period_days`, `provider_plan_id` and `renewal_method_id`. Begin disabled and enable only after verifying a matching price, period, currency, checkout integration and renewal integration on Paymob. Start with a 30-day recurring period only after the legal pages and Checkout display match that period. To change pricing, create a new offer and deactivate the old version. Existing orders preserve their original cost, credit and renewal terms. Use independent region prices based on measured margin.
+
+No browser approves its own transactions. Settlement uses the server order ID or a verified provider reference, exact amount/currency, environment and integration ID. The backend binds renewal payments to the original provider subscription after authenticated lookup. The reconciler checks recent orders and recurring payments without issuing charges. Canceling uses the provider cancellation endpoint and only reports confirmation after the provider returns the canceled state. Refund requests can be handled in Paymob's merchant dashboard. A verified refund or void places the workspace on hold for a human to reconcile the benefits. Include chargeback and partial refund handling in the staging acceptance and support playbook. [Transaction callbacks](https://developers.paymob.com/paymob-docs/developers/webhook-callbacks-and-hmac/transaction-callbacks) · [Transaction inquiry](https://developers.paymob.com/paymob-docs/developers/transaction-inquiry-apis/by-transaction-id) · [Cancel subscription](https://developers.paymob.com/paymob-docs/developers/subscription/subscription-actions/cancel-subscription)
+
+## 4. Set deployment variables
+
+Use `.env.example` as the inventory. Enter secrets in the hosting dashboard. Preserve identical app/worker interpretation of flags across rolling deployments.
+
+| Variables | Use |
+| --- | --- |
+| `FAYPIK_APP_ORIGIN`, `FAYPIK_DEPLOYMENT_ENV` | Exact HTTPS origin for browser writes, Paymob, auth redirects, canonical links and telemetry environment |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase endpoint and user-scoped publishable key |
+| `SUPABASE_SERVICE_ROLE_KEY`, `FAYPIK_DATABASE_URL`, `FAYPIK_DATABASE_TLS=require` | Server-only private storage signing and scoped SQL connection |
+| `FAYPIK_SIGNUPS_CLOSED`, `FAYPIK_PUBLIC_INDEXING` | Keep recruitment and search indexing off until release approval |
+| `FAYPIK_BILLING_ENABLED`, `PAYMOB_ENVIRONMENT`, `FAYPIK_BILLING_LIVE_APPROVED`, `FAYPIK_CHECKOUT_PAUSED` | Test/live separation and independent checkout pause. To pause new sales while allowing cancellations and settlement, keep the provider transport enabled and pause checkout |
+| `PAYMOB_SECRET_KEY`, `PAYMOB_PUBLIC_KEY`, `PAYMOB_API_KEY`, `PAYMOB_HMAC_SECRET` | Secret Key for Intentions, public key for hosted checkout, API Key for authenticated reconciliation and cancellation, signing secret for the transaction callback |
+| `FAYPIK_COMMERCIAL_APPROVED`, `FAYPIK_GENERATION_MODE`, `FAYPIK_LIVE_APPROVED`, `FAYPIK_GENERATION_ACCESS`, `FAYPIK_LIVE_USER_IDS` | Keep paid service flags off initially. Launch internal generation with an approved user allowlist before making it available to all members |
+| `FAL_KEY`, `FAYPIK_PRICE_VERIFIED_AT`, `FAYPIK_FLUX_MAX_MICROUSD`, `FAYPIK_WAN_MAX_MICROUSD`, `FAYPIK_FLUX_CREDITS`, `FAYPIK_WAN_CREDITS`, `FAYPIK_LIVE_DAILY_MAX_MICROUSD` | Server-side provider key, verified cost revision, upper price limits and global budget. Values are integer microdollars, so $1 is 1,000,000. Add a provider-side cap |
+| `FAYPIK_SENTRY_DSN` | Optional server event sink, sent only with redacted error categories and event IDs |
+
+## 5. Deploy, verify and operate
+
+1. Review this Blueprint before syncing it. Provisioning the web service incurs charges. Use guarded manual deployment from a reviewed main commit. Set the health check to `/api/health`. Workers are provided as instructions in `render.yaml` so importing the initial Blueprint does not provision them. When approved, create the generation and billing workers with `npm ci --include=dev` then `npm run worker` and `npm run worker:billing`, respectively. They connect to the same stage database as the web service. [Render Blueprint reference](https://render.com/docs/blueprint-spec)
+2. Configure Paymob transaction callbacks for both initial and recurring card integrations at `https://YOUR_ORIGIN/api/billing/paymob`. Use the correct environment. Supply the raw provider callback HMAC secret; redirect results are for customer navigation only. Exercise the [Paymob callback testing tool](https://developers.paymob.com/paymob-docs/developers/webhook-callbacks-and-hmac/webhook-testing-tool) and actual merchant sandbox. Confirm that your account accepts `subscription_plan_id` with Intention creation. If Paymob provisions a different contract, adapt and reverify the adapter before launch.
+3. Run CI plus the real Supabase smoke test from `GENERATION.md`. On Paymob test accounts verify EGP and any approved international integration, signed callback tampering and replay, order and amount mismatches, webhook-loss polling, successful/failed auto-renewal, cancellation, duplicate order suppression, refund and chargeback workflows, access expiry and top-up balances. Do not approve commercial launch by replaying fixtures alone.
+4. Validate provider request IDs, actual billed units and incurred costs for one approved image and one approved video. The worker captures billable units when fal returns them. Reconcile each provider request against reported usage; enter verified monetary costs under **Verify invoiced generation cost** in Administration after matching the provider request ID. Provider estimates in the dashboard are reserved ceilings, not invoiced values.
+5. Configure error alerts, uptime, database CPU and worker liveness, and reconciliation queue age alerts with your monitoring provider. Test redacted events, cross-tenant files, two-factor admin access, credentials rotation, checkout pause, provider budget limits and database outages. Clear billing holds only after auditing the disputed transaction.
+6. Enable managed daily PostgreSQL backups. The optional scheduled GitHub recovery workflow adds an encrypted logical dump and copies both private buckets. Use a separate private S3 recovery bucket with lifecycle retention and encrypt to an `age` public key whose private key stays with the operator. Scope source and destination credentials separately. Keep its enable variable off until storage and Actions cost are approved. Restore to a disposable isolated environment and validate files against the database before launch and after major migrations. Database-only snapshots omit stored object bytes. Recovery snapshots are taken sequentially; use a maintenance pause or object versioning if you need exact point-in-time coordination. [Supabase backups](https://supabase.com/docs/guides/platform/backups)
+7. Finalize terms, privacy and refunds, publish merchant and support identity, version consent, and review tax/VAT, age restrictions and output licensing. Complete a restrictive penetration test and production-sized load/performance review. Get explicit approval for paid infrastructure, public access, production credentials and live charges. Open the smallest approved rollout first.
+
+### Backup settings
+
+Set `FAYPIK_BACKUPS_ENABLED=true` as a repository variable only after approval. In the protected `production-backup` GitHub environment, add `BACKUP_DATABASE_URL`, `SUPABASE_S3_ENDPOINT`, `SUPABASE_S3_ACCESS_KEY`, `SUPABASE_S3_SECRET_KEY`, `BACKUP_AWS_ACCESS_KEY_ID` and `BACKUP_AWS_SECRET_ACCESS_KEY` as secrets. Add `SUPABASE_S3_REGION`, `BACKUP_BUCKET`, `BACKUP_REGION` and `BACKUP_AGE_RECIPIENT` as variables. Use a usable scoped database connection to a staging restore first and a PostgreSQL client at least as new as the server. The included runner uses PostgreSQL 17. Enable monitoring and independently test access to the encrypted snapshots.
+
+### Rollback and smoke checks
+
+- Pause new checkouts and disable outbound inference dispatch while keeping verified settlement and subscription cancellation working when possible. Switch to the last approved Render deploy compatible with the database schema.
+- Keep additive migrations available and restore only under a documented incident with recovery approval, because restoring the database alone can replay or miss payments. Reconcile all payments and outstanding provider jobs before restarting writes.
+- No approval is needed to inspect the private browser review link. Deploying the commercial app, opening checkout and testing actual provider spend are separate explicit release steps.

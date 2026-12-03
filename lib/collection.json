@@ -1,0 +1,72 @@
+[
+  {
+    "id": 9,
+    "title": "Editorial muse",
+    "type": "Photos",
+    "desc": "Fashion · AI concept",
+    "image": "/art/concept-1.webp"
+  },
+  {
+    "id": 5,
+    "title": "Product ritual",
+    "type": "Photos",
+    "desc": "Product · AI concept",
+    "image": "/art/concept-2.webp"
+  },
+  {
+    "id": 2,
+    "title": "Desert architecture",
+    "type": "Photos",
+    "desc": "Architecture · AI concept",
+    "image": "/art/concept-3.webp"
+  },
+  {
+    "id": 3,
+    "title": "Liquid identity",
+    "type": "3D",
+    "desc": "Chrome · AI concept",
+    "image": "/art/concept-4.webp"
+  },
+  {
+    "id": 1,
+    "title": "Chromatic matter",
+    "type": "3D",
+    "desc": "Abstract · AI concept",
+    "image": "/art/concept-0.webp"
+  },
+  {
+    "id": 4,
+    "title": "Botanical studies",
+    "type": "Vectors",
+    "desc": "Botanical · Vector",
+    "image": "/art/concept-4.svg"
+  },
+  {
+    "id": 8,
+    "title": "Soft horizon",
+    "type": "Photos",
+    "desc": "Landscape · AI concept",
+    "image": "/art/concept-5.webp"
+  },
+  {
+    "id": 10,
+    "title": "Packaging study",
+    "type": "Mockups",
+    "desc": "Packaging · Illustration",
+    "image": "/art/concept-10.svg"
+  },
+  {
+    "id": 6,
+    "title": "Future typography",
+    "type": "Vectors",
+    "desc": "Graphic · Poster",
+    "image": "/art/concept-6.svg"
+  },
+  {
+    "id": 7,
+    "title": "Orbit collection",
+    "type": "3D",
+    "desc": "Abstract · Space",
+    "image": "/art/concept-7.svg"
+  }
+]

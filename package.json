@@ -1,0 +1,40 @@
+{
+  "name": "faypik",
+  "version": "0.8.0",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "playwright test",
+    "worker": "tsx scripts/generation-worker.ts",
+    "test:generation": "tsx tests/generation.integration.ts",
+    "worker:billing": "tsx scripts/billing-worker.ts",
+    "test:billing": "tsx tests/billing.integration.ts"
+  },
+  "dependencies": {
+    "@supabase/ssr": "0.12.7",
+    "@supabase/supabase-js": "2.120.0",
+    "lucide-react": "1.86.0",
+    "next": "16.5.0",
+    "postgres": "4.2.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "@types/node": "26.6.11",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "eslint": "9.39.5",
+    "eslint-config-next": "16.5.0",
+    "supabase": "3.5.0",
+    "tsx": "4.23.15",
+    "typescript": "6.0.3"
+  }
+}
