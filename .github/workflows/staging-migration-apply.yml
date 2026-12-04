@@ -1,0 +1,44 @@
+name: Faypik Staging Migration Apply
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_staging_apply:
+        description: Apply the five reviewed migrations to faypik-staging
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: faypik-staging-migration-preflight
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    if: github.ref == 'refs/heads/main' && inputs.confirm_staging_apply
+    runs-on: ubuntu-latest
+    environment: faypik-staging
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Install the lockfile-pinned Supabase CLI
+        run: npm ci --include=dev --ignore-scripts --no-audit --no-fund
+      - name: Verify Supabase CLI and PostgreSQL client
+        run: |
+          test "$(node_modules/.bin/supabase --version)" = "3.5.0"
+          psql --version
+        env:
+          SUPABASE_TELEMETRY_DISABLED: "1"
+      - name: Apply and verify the five reviewed staging migrations
+        run: python3 -I -B scripts/staging-migration-preflight.py --apply-staging
+        env:
+          FAYPIK_STAGING_MIGRATION_DB_URL: ${{ secrets.FAYPIK_STAGING_MIGRATION_DB_URL }}
