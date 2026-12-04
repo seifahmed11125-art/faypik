@@ -1,0 +1,56 @@
+services:
+  - type: web
+    name: faypik-staging
+    repo: https://github.com/seifahmed11125-art/faypik
+    branch: main
+    runtime: node
+    plan: free
+    region: frankfurt
+    autoDeployTrigger: "off"
+    buildCommand: >-
+      export FAYPIK_APP_ORIGIN="${RENDER_EXTERNAL_URL:?Render service URL required}"
+      && node scripts/check-render-staging.mjs
+      && npm ci --include=dev
+      && npm run build
+    startCommand: >-
+      export FAYPIK_APP_ORIGIN="${RENDER_EXTERNAL_URL:?Render service URL required}"
+      && node scripts/check-render-staging.mjs
+      && npm run start -- --hostname 0.0.0.0
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 24.22.3
+      - key: NODE_EXTRA_CA_CERTS
+        value: /opt/render/project/src/.github/certs/supabase-prod-ca-2021.crt
+      - key: FAYPIK_DEPLOYMENT_ENV
+        value: staging
+      - key: NEXT_PUBLIC_SUPABASE_URL
+        value: https://fqtnogjbfuvktelmtfwj.supabase.co
+      - key: NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: FAYPIK_DATABASE_URL
+        sync: false
+      - key: FAYPIK_DATABASE_TLS
+        value: require
+      - key: FAYPIK_BILLING_ENABLED
+        value: "false"
+      - key: FAYPIK_BILLING_LIVE_APPROVED
+        value: "false"
+      - key: FAYPIK_CHECKOUT_PAUSED
+        value: "true"
+      - key: PAYMOB_ENVIRONMENT
+        value: test
+      - key: FAYPIK_COMMERCIAL_APPROVED
+        value: "false"
+      - key: FAYPIK_GENERATION_MODE
+        value: "off"
+      - key: FAYPIK_GENERATION_ACCESS
+        value: staging
+      - key: FAYPIK_PROVIDER_DISPATCH_PAUSED
+        value: "true"
+      - key: FAYPIK_LIVE_APPROVED
+        value: "false"
+      - key: FAYPIK_SIGNUPS_CLOSED
+        value: "true"
+      - key: FAYPIK_PUBLIC_INDEXING
+        value: "false"
