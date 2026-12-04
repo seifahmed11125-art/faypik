@@ -4,7 +4,6 @@ import hashlib
 import json
 import os
 import re
-import resource
 import socket
 import subprocess
 from pathlib import Path
@@ -101,7 +100,44 @@ def verify_network():
     print("Pooler TCP connection succeeded.", flush=True)
 
 
-def run_private(args, env, operation, stdin=None):
+def psql_failure_detail(returncode, stderr):
+    if returncode == 3:
+        if re.search(r"(?m)^(?:psql:[^\n]*?: )?ERROR: +42501:", stderr):
+            return "history-permission: the database role was denied access during the history check."
+        return "history-sql: PostgreSQL rejected the read-only migration history script."
+    if returncode != 2:
+        return "client-error: psql failed while running the history check."
+
+    # Connection diagnostics may include credentials and arbitrary server text.
+    # Match known phrases privately and return only a fixed diagnostic.
+    detail = stderr.lower()
+    if "does not match host name" in detail or "hostname mismatch" in detail:
+        return "tls-hostname: the pooler certificate did not match the expected hostname."
+    if "root certificate file" in detail or "could not load root certificate" in detail:
+        return "tls-ca-file: psql could not use the configured CA file."
+    if "certificate verify failed" in detail or "certificate verification failed" in detail:
+        return "tls-certificate: the pooler certificate chain failed verification."
+    if "ssl error:" in detail or "server does not support ssl" in detail:
+        return "tls-handshake: the verified TLS connection could not be established or maintained."
+    if "tenant or user not found" in detail or re.search(r"\(enotfound\) +tenant/user .+ not found", detail):
+        return "pooler-routing: the pooler could not resolve the staging tenant or database role."
+    if "password authentication failed" in detail:
+        return "authentication: PostgreSQL or the pooler reported password authentication failure."
+    if "no password supplied" in detail:
+        return "authentication-missing: psql reported that no password was supplied."
+    if "no pg_hba.conf entry" in detail or "ip address not allowed" in detail:
+        return "connection-policy: PostgreSQL or the pooler denied the connection by policy."
+    if "timeout expired" in detail or "connection timed out" in detail:
+        return "connection-timeout: the PostgreSQL connection timed out."
+    if any(message in detail for message in (
+        "server closed the connection unexpectedly", "connection reset by peer", "connection refused",
+        "ssl syscall error:",
+    )):
+        return "connection-transport: the PostgreSQL connection was refused or interrupted."
+    return "connection-unknown: psql could not establish or maintain a PostgreSQL connection."
+
+
+def run_private(args, env, operation, stdin=None, failure_detail=None):
     # Some client errors include connection parameters. Keep every byte of
     # subprocess output out of Actions logs and report only known messages.
     try:
@@ -109,19 +145,30 @@ def run_private(args, env, operation, stdin=None):
             args, cwd=ROOT, env=env, input=stdin, capture_output=True,
             encoding="utf-8", errors="replace", timeout=60, check=False,
         )
-    except (OSError, subprocess.TimeoutExpired):
-        raise PreflightError(f"{operation} could not start or timed out.") from None
+    except subprocess.TimeoutExpired:
+        raise PreflightError(f"{operation} timed out. Client output withheld.") from None
+    except OSError:
+        raise PreflightError(f"{operation} could not start. Client output withheld.") from None
     if result.returncode != 0:
-        raise PreflightError(f"{operation} failed (exit {result.returncode}). Client output withheld.")
+        detail = f" {failure_detail(result.returncode, result.stderr)}" if failure_detail else ""
+        raise PreflightError(
+            f"{operation} failed (exit {result.returncode}).{detail} Client output withheld."
+        )
     return result.stdout
 
 
 def verify_history(env, role):
     stdout = run_private(
-        ["psql", "-X", "-qAt", "--no-password", "--set=ON_ERROR_STOP=1"],
-        env, "PostgreSQL TLS, authentication, or history check", HISTORY_QUERY,
+        ["psql", "-X", "-qAt", "--no-password", "--set=ON_ERROR_STOP=1", "--set=VERBOSITY=verbose"],
+        env | {"LC_ALL": "C"}, "PostgreSQL read-only migration history check", HISTORY_QUERY,
+        failure_detail=psql_failure_detail,
     )
-    session, history = (json.loads(line) for line in stdout.splitlines())
+    try:
+        session_line, history_line = stdout.splitlines()
+        session = json.loads(session_line)
+        history = json.loads(history_line)
+    except ValueError:
+        raise PreflightError("psql returned an invalid session or migration history response.") from None
     if session != [DATABASE, role, "on"]:
         raise PreflightError("The authenticated database, role, or read-only transaction did not match.")
     print("TLS certificate and pooler hostname validated; PostgreSQL authenticated to postgres.", flush=True)
@@ -174,9 +221,11 @@ def verify_dry_run(env, pending):
 
 
 def main():
+    import resource
+
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     username, password, role = validate_url(os.environ.pop(SECRET, ""))
-    print(f"Staging target verified: {PROJECT} ({PROJECT_REF}), {HOST}:{PORT}/{DATABASE}.", flush=True)
+    print(f"Staging target verified: {PROJECT} session pooler.", flush=True)
     verify_local_migrations()
     verify_network()
 

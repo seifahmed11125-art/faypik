@@ -1,8 +1,9 @@
 import importlib.util
 import io
 import json
+import subprocess
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
@@ -81,3 +82,72 @@ class MigrationHistoryTests(unittest.TestCase):
             with self.subTest(rows=rows):
                 with self.assertRaises(preflight.PreflightError):
                     self.pending_after_history(rows)
+
+
+class PostgresDiagnosticTests(unittest.TestCase):
+    def test_classifies_psql_connection_and_sql_failures(self):
+        cases = (
+            (2, 'server certificate for "other.invalid" does not match host name "pooler.invalid"', "tls-hostname"),
+            (2, 'root certificate file "/missing/root.crt" does not exist', "tls-ca-file"),
+            (2, 'could not load root certificate file "/invalid/root.crt"', "tls-ca-file"),
+            (2, "SSL error: certificate verify failed", "tls-certificate"),
+            (2, "server does not support SSL, but SSL was required", "tls-handshake"),
+            (2, 'FATAL: password authentication failed for user "example"', "authentication"),
+            (2, "fe_sendauth: no password supplied", "authentication-missing"),
+            (2, "FATAL: Tenant or user not found", "pooler-routing"),
+            (2, "FATAL: (ENOTFOUND) tenant/user example not found", "pooler-routing"),
+            (2, "FATAL: no pg_hba.conf entry for host", "connection-policy"),
+            (2, "timeout expired", "connection-timeout"),
+            (2, "server closed the connection unexpectedly", "connection-transport"),
+            (2, "SSL SYSCALL error: EOF detected", "connection-transport"),
+            (2, "unrecognized connection detail", "connection-unknown"),
+            (3, "psql:<stdin>:5: ERROR:  42501: permission denied for table history", "history-permission"),
+            (3, "ERROR:  42P01: relation does not exist", "history-sql"),
+            (3, "ERROR:  XX000: server mentioned certificate verify failed", "history-sql"),
+            (1, "psql: error: could not open file", "client-error"),
+        )
+        for returncode, stderr, category in cases:
+            with self.subTest(returncode=returncode, category=category):
+                self.assertTrue(preflight.psql_failure_detail(returncode, stderr).startswith(f"{category}:"))
+
+    def test_client_exit_discards_stdout_and_stderr(self):
+        password = "fake-PG@word"
+        uri = "postgresql://private_role:fake-PG%40word@private.invalid/postgres"
+        stdout, stderr = io.StringIO(), io.StringIO()
+        result = subprocess.CompletedProcess(
+            ["psql"], 2, f"stdout {password}\n",
+            f'FATAL: password authentication failed for user "private_role"\nDETAIL: {uri}\n'
+            "::error::UNTRUSTED_OUTPUT\n",
+        )
+        with patch.object(preflight.subprocess, "run", return_value=result) as run:
+            with redirect_stdout(stdout), redirect_stderr(stderr):
+                with self.assertRaisesRegex(preflight.PreflightError, r"exit 2.*authentication:") as raised:
+                    preflight.verify_history({"PGPASSWORD": password}, "private_role")
+
+        message = str(raised.exception) + stdout.getvalue() + stderr.getvalue()
+        for secret in (password, uri, "fake-PG%40word", "private_role", "UNTRUSTED_OUTPUT"):
+            self.assertNotIn(secret, message)
+        self.assertNotIn(password, run.call_args.args[0])
+        self.assertEqual(run.call_args.kwargs["env"]["LC_ALL"], "C")
+
+    def test_client_timeout_and_launch_errors_discard_exception_details(self):
+        marker = "postgresql://private_role:fake-secret@private.invalid/postgres"
+        for exception, message in (
+            (subprocess.TimeoutExpired([marker], 60, output=marker, stderr=marker), "timed out"),
+            (OSError(marker), "could not start"),
+        ):
+            with self.subTest(message=message):
+                with patch.object(preflight.subprocess, "run", side_effect=exception):
+                    with self.assertRaisesRegex(preflight.PreflightError, message) as raised:
+                        preflight.verify_history({}, "example")
+                self.assertNotIn(marker, str(raised.exception))
+                self.assertTrue(raised.exception.__suppress_context__)
+
+    def test_unexpected_success_output_is_not_logged(self):
+        marker = "postgresql://private_role:fake-secret@private.invalid/postgres"
+        result = subprocess.CompletedProcess(["psql"], 0, f"{marker}\n[]\n", "")
+        with patch.object(preflight.subprocess, "run", return_value=result):
+            with self.assertRaisesRegex(preflight.PreflightError, "invalid session or migration history") as raised:
+                preflight.verify_history({}, "example")
+        self.assertNotIn(marker, str(raised.exception))
+        self.assertTrue(raised.exception.__suppress_context__)
