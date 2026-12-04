@@ -2,10 +2,11 @@ import importlib.util
 import io
 import json
 import subprocess
+import sys
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -151,3 +152,58 @@ class PostgresDiagnosticTests(unittest.TestCase):
                 preflight.verify_history({}, "example")
         self.assertNotIn(marker, str(raised.exception))
         self.assertTrue(raised.exception.__suppress_context__)
+
+
+class ApplyMigrationTests(unittest.TestCase):
+    def test_default_workflow_only_previews(self):
+        with (
+            patch.dict(sys.modules, {"resource": Mock()}),
+            patch.object(sys, "argv", ["staging-migration-preflight.py"]),
+            patch.object(preflight, "validate_url", return_value=("synthetic", "synthetic", "postgres")),
+            patch.object(preflight, "verify_local_migrations"),
+            patch.object(preflight, "verify_network"),
+            patch.object(preflight, "verify_history", return_value=FILENAMES),
+            patch.object(preflight, "verify_dry_run") as preview,
+            patch.object(preflight, "apply_migrations") as apply,
+            redirect_stdout(io.StringIO()),
+        ):
+            preflight.main()
+        preview.assert_called_once()
+        apply.assert_not_called()
+
+    def test_rejects_partial_and_complete_history_before_write(self):
+        for pending in (FILENAMES[1:], []):
+            with self.subTest(pending=pending), patch.object(preflight, "run_private") as run:
+                with self.assertRaisesRegex(preflight.PreflightError, "exactly five pending"):
+                    preflight.apply_migrations({}, "postgres", pending)
+                run.assert_not_called()
+
+    def test_rejects_existing_objects_before_write(self):
+        for baseline in ([True, False, False, False], [False, True, False, False],
+                         [False, False, True, False], [False, False, False, True]):
+            with self.subTest(baseline=baseline):
+                with patch.object(preflight, "run_private", return_value=json.dumps(baseline)) as run:
+                    with self.assertRaisesRegex(preflight.PreflightError, "baseline changed"):
+                        preflight.apply_migrations({}, "postgres", FILENAMES)
+                    self.assertEqual(run.call_count, 1)
+                    self.assertEqual(run.call_args.args[3], preflight.BASELINE_QUERY)
+
+    def test_success_requires_recorded_history_empty_preview_and_secured_schema(self):
+        after = json.dumps(["postgres", "postgres", "on"]) + "\n" + json.dumps(REVIEWED_ROWS)
+        plan = (FIXTURES / "supabase-3.5.0-up-to-date.json").read_text()
+        responses = ["[false,false,false,false]", "", after, plan, "[22,22,2,true]"]
+        with patch.object(preflight, "run_private", side_effect=responses) as run, redirect_stdout(io.StringIO()):
+            preflight.apply_migrations({"PGPASSWORD": "synthetic"}, "postgres", FILENAMES)
+        write, verify_preview = run.call_args_list[1], run.call_args_list[3]
+        self.assertEqual(write.args[0], preflight.migration_command() + ["--yes"])
+        self.assertNotIn("synthetic", " ".join(write.args[0]))
+        self.assertIn("--dry-run", verify_preview.args[0])
+        self.assertEqual(run.call_args_list[4].args[3], preflight.APPLIED_SCHEMA_QUERY)
+        self.assertEqual(run.call_count, 5)
+
+    def test_apply_failure_stops_without_automatic_retry(self):
+        responses = ["[false,false,false,false]", preflight.PreflightError("Synthetic apply failure.")]
+        with patch.object(preflight, "run_private", side_effect=responses) as run, redirect_stdout(io.StringIO()):
+            with self.assertRaisesRegex(preflight.PreflightError, "Inspect schema and migration history"):
+                preflight.apply_migrations({}, "postgres", FILENAMES)
+        self.assertEqual(run.call_count, 2)

@@ -1,4 +1,6 @@
-"""Run the read-only Faypik v0.9.1 staging migration preflight."""
+"""Preview or explicitly apply the five reviewed Faypik staging migrations."""
+
+import argparse
 
 import hashlib
 import json
@@ -40,6 +42,41 @@ FROM supabase_migrations.schema_migrations AS history;
 \else
 SELECT '[]';
 \endif
+ROLLBACK;
+"""
+
+
+BASELINE_QUERY = """
+BEGIN READ ONLY;
+SELECT json_build_array(
+    EXISTS (
+        SELECT 1 FROM pg_catalog.pg_class c
+        JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm', 'f', 'S')
+    ),
+    EXISTS (SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname = 'private'),
+    EXISTS (
+        SELECT 1 FROM storage.buckets
+        WHERE id IN ('workspace-assets', 'generation-outputs')
+    ),
+    pg_catalog.to_regprocedure('public.ensure_personal_workspace()') IS NOT NULL
+);
+ROLLBACK;
+"""
+
+APPLIED_SCHEMA_QUERY = """
+BEGIN READ ONLY;
+SELECT json_build_array(
+    (SELECT count(*) FROM pg_catalog.pg_class c
+     JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+     WHERE n.nspname IN ('public', 'private') AND c.relkind = 'r'),
+    (SELECT count(*) FROM pg_catalog.pg_class c
+     JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+     WHERE n.nspname IN ('public', 'private') AND c.relkind = 'r' AND c.relrowsecurity),
+    (SELECT count(*) FROM storage.buckets
+     WHERE id IN ('workspace-assets', 'generation-outputs') AND public IS FALSE),
+    pg_catalog.to_regclass('private.runtime_user_identities') IS NOT NULL
+);
 ROLLBACK;
 """
 
@@ -137,13 +174,13 @@ def psql_failure_detail(returncode, stderr):
     return "connection-unknown: psql could not establish or maintain a PostgreSQL connection."
 
 
-def run_private(args, env, operation, stdin=None, failure_detail=None):
+def run_private(args, env, operation, stdin=None, failure_detail=None, timeout=60):
     # Some client errors include connection parameters. Keep every byte of
     # subprocess output out of Actions logs and report only known messages.
     try:
         result = subprocess.run(
             args, cwd=ROOT, env=env, input=stdin, capture_output=True,
-            encoding="utf-8", errors="replace", timeout=60, check=False,
+            encoding="utf-8", errors="replace", timeout=timeout, check=False,
         )
     except subprocess.TimeoutExpired:
         raise PreflightError(f"{operation} timed out. Client output withheld.") from None
@@ -157,11 +194,16 @@ def run_private(args, env, operation, stdin=None, failure_detail=None):
     return result.stdout
 
 
-def verify_history(env, role):
-    stdout = run_private(
+def read_catalog(env, operation, query, failure_detail=None):
+    return run_private(
         ["psql", "-X", "-qAt", "--no-password", "--set=ON_ERROR_STOP=1", "--set=VERBOSITY=verbose"],
-        env | {"LC_ALL": "C"}, "PostgreSQL read-only migration history check", HISTORY_QUERY,
-        failure_detail=psql_failure_detail,
+        env | {"LC_ALL": "C"}, operation, query, failure_detail=failure_detail,
+    )
+
+
+def verify_history(env, role):
+    stdout = read_catalog(
+        env, "PostgreSQL read-only migration history check", HISTORY_QUERY, psql_failure_detail,
     )
     try:
         session_line, history_line = stdout.splitlines()
@@ -205,14 +247,16 @@ def validate_dry_run_plan(stdout, pending):
         raise PreflightError("The CLI dry-run plan did not match the verified pending migrations.")
 
 
-def verify_dry_run(env, pending):
+def migration_command():
     # CLI 3.5.0 accepts a password-free --remote URL plus PGUSER/PGPASSWORD.
-    # Build the URL from the allowlisted target and force full TLS verification.
     query = urlencode({"sslmode": "verify-full", "sslrootcert": SUPABASE_CA, "connect_timeout": "10"})
     remote = f"postgresql://{HOST}:{PORT}/{DATABASE}?{query}"
+    return [str(CLI), "db", "push", f"--remote={remote}", "--skip-vault"]
+
+
+def verify_dry_run(env, pending):
     stdout = run_private(
-        [str(CLI), "db", "push", f"--remote={remote}", "--skip-vault", "--dry-run", "--output-format", "json"],
-        env, "Supabase migration dry-run",
+        migration_command() + ["--dry-run", "--output-format", "json"], env, "Supabase migration dry-run",
     )
     validate_dry_run_plan(stdout, pending)
     print(f"Supabase CLI 3.5.0 dry-run succeeded: {len(pending)} pending.", flush=True)
@@ -220,7 +264,45 @@ def verify_dry_run(env, pending):
         print(f"Would apply: {filename}", flush=True)
 
 
+def verify_catalog(env, operation, query, expected, mismatch):
+    stdout = read_catalog(env, operation, query)
+    try:
+        result = json.loads(stdout)
+    except ValueError:
+        raise PreflightError(f"{operation} returned an invalid result.") from None
+    if result != expected:
+        raise PreflightError(mismatch)
+
+
+def apply_migrations(env, role, pending):
+    if pending != list(REVIEWED_MIGRATIONS):
+        raise PreflightError("Apply requires exactly five pending migrations. Review the history before any retry.")
+
+    verify_catalog(
+        env, "Staging baseline check", BASELINE_QUERY, [False, False, False, False],
+        "The staging schema or bucket baseline changed. No migration was applied by this run.",
+    )
+    print("Empty staging baseline verified. Applying the five reviewed migrations.", flush=True)
+    try:
+        run_private(migration_command() + ["--yes"], env, "Supabase migration apply", timeout=240)
+    except PreflightError as error:
+        raise PreflightError(f"{error} Inspect schema and migration history before any retry.") from None
+
+    if verify_history(env, role):
+        raise PreflightError("Apply finished without recording all five migrations. Inspect the staging history.")
+    verify_dry_run(env, [])
+    verify_catalog(
+        env, "Applied staging schema check", APPLIED_SCHEMA_QUERY, [22, 22, 2, True],
+        "The live staging schema differs from the expected tables, RLS, buckets or identity view.",
+    )
+    print("Verified five applied migrations, 22 RLS-enabled tables and two private buckets.", flush=True)
+
+
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--apply-staging", action="store_true", help="Apply the reviewed initial migrations.")
+    args = parser.parse_args()
+
     import resource
 
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
@@ -239,6 +321,8 @@ def main():
     )
     pending = verify_history(env, role)
     verify_dry_run(env, pending)
+    if args.apply_staging:
+        apply_migrations(env, role, pending)
 
 
 if __name__ == "__main__":
@@ -247,4 +331,4 @@ if __name__ == "__main__":
     except PreflightError as error:
         raise SystemExit(str(error)) from None
     except Exception:
-        raise SystemExit("Staging preflight failed while verifying local files or interpreting client output.") from None
+        raise SystemExit("Staging migration command stopped unexpectedly. Inspect the migration history before any apply retry.") from None
