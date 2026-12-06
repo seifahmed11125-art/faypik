@@ -2,6 +2,9 @@ import type { NextConfig } from "next";
 
 const config: NextConfig = {
   poweredByHeader: false,
+  ...(process.env.FAYPIK_DEPLOYMENT_ENV === "staging" ? {
+    outputFileTracingIncludes: { "/*": ["./.github/certs/supabase-prod-ca-2021.crt"] },
+  } : {}),
   async redirects() {
     return [{ source: "/", destination: "/en", permanent: false }];
   },
