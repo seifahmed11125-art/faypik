@@ -21,11 +21,12 @@ const arabic: Record<number, string> = {
 
 const isId = (id: unknown): id is number => typeof id === "number" && assets.some((asset) => asset.id === id);
 
-export function Gallery({ locale, saved = false, limit, query = "" }: {
+export function Gallery({ locale, saved = false, limit, query = "", photographic = false }: {
   locale: Locale;
   saved?: boolean;
   limit?: number;
   query?: string;
+  photographic?: boolean;
 }) {
   const t = (en: string, ar: string) => pick(locale, en, ar);
   const [filter, setFilter] = useState<string>("All assets");
@@ -48,6 +49,7 @@ export function Gallery({ locale, saved = false, limit, query = "" }: {
   const normalized = query.trim().toLocaleLowerCase();
   const visible = assets.filter((asset) =>
     (!saved || favorites.includes(asset.id))
+    && (!photographic || !asset.image.endsWith(".svg"))
     && (filter === "All assets" || asset.type === filter)
     && `${asset.title} ${asset.desc} ${asset.type} ${arabic[asset.id]}`.toLocaleLowerCase().includes(normalized)
   ).slice(0, limit);
@@ -66,6 +68,7 @@ export function Gallery({ locale, saved = false, limit, query = "" }: {
             <article className="asset" key={asset.id}>
               <div className="asset-image">
                 <Image src={asset.image} alt={title} fill loading={index === 0 ? "eager" : undefined} sizes="(max-width: 580px) 47vw, (max-width: 1100px) 33vw, 22vw" />
+                <span className="asset-kind">{t(asset.type, types.find(([name]) => name === asset.type)?.[1] ?? asset.type)}</span>
                 <button type="button" className="favorite" aria-label={`${selected ? t("Remove from favorites", "إزالة من المفضلة") : t("Save to favorites", "حفظ في المفضلة")} · ${title}`}
                   aria-pressed={selected} disabled={favoriteBusy || cloud.loading || cloud.error} onClick={() => void toggle(asset.id, selected)}>
                   <Heart size={17} />
@@ -95,3 +98,4 @@ export function Library({ locale, saved = false }: { locale: Locale; saved?: boo
     </>
   );
 }
+

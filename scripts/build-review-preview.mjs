@@ -180,6 +180,11 @@ async function build() {
 </head><body><div id="root"></div><script>${js}</script></body></html>`;
   fs.mkdirSync(path.dirname(outputPath), { recursive: true });
   fs.writeFileSync(outputPath, output);
+  // Keep the opt-in motion study separate so opening Explore never downloads video.
+  const motionDir = path.join(path.dirname(outputPath), "art");
+  fs.mkdirSync(motionDir, { recursive: true });
+  fs.copyFileSync(path.join(publicDir, "art/vision-motion.mp4"), path.join(motionDir, "vision-motion.mp4"));
 }
 
 build().catch((error) => { console.error(error); process.exitCode = 1; });
+

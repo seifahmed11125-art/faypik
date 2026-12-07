@@ -51,7 +51,7 @@ export function Shell({ locale, route, children }: { locale: Locale; route: Rout
   );
 
   return (
-    <div className="app-shell">
+    <div className="app-shell" data-route={route}>
       <aside className="sidebar">{menu}</aside>
       <dialog className="drawer" ref={drawer} aria-label={t("Navigation", "التنقل")} onClick={(event) => {
         if (event.target === event.currentTarget) event.currentTarget.close();
@@ -67,6 +67,7 @@ export function Shell({ locale, route, children }: { locale: Locale; route: Rout
           <div className="crumb"><Aperture size={16} /><span>{t("Workspace", "مساحة العمل")}</span><ChevronRight size={13} className="directional" /><strong>{label(locale, route)}</strong></div>
           <Link href={href(otherLocale, route)} className="language" hrefLang={otherLocale} lang={otherLocale} aria-label={t("Switch to Arabic", "Switch to English")}><Globe2 size={16} /><span>{t("العربية", "English")}</span></Link>
           <Link href={href(locale, "image")} className="button primary top-create"><Sparkles size={16} />{t("Create", "إنشاء")}</Link>
+          <Link href={href(locale, "account")} className="account-shortcut icon-button" aria-label={t("Open account", "افتح الحساب")}><UserRound size={18} /></Link>
         </header>
         <main className="content" id="main" tabIndex={-1}>{children}</main>
         <footer className="footer"><CircleHelp size={15} />
@@ -80,3 +81,4 @@ export function Shell({ locale, route, children }: { locale: Locale; route: Rout
 export function PageHeading({ title, description }: { title: string; description: string }) {
   return <div className="page-heading"><h1>{title}</h1><p>{description}</p></div>;
 }
+
