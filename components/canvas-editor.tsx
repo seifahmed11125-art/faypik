@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { ArrowDown, ArrowUp, Circle, Download, ImagePlus, Layers, Plus, Redo2, RotateCw, Save, Square, Trash2, Type, Undo2 } from "lucide-react";
+import { AlignCenterHorizontal, AlignCenterVertical, Crop, Maximize, Minus, ArrowDown, ArrowUp, Circle, Download, ImagePlus, Layers, Plus, Redo2, RotateCw, Save, Square, Trash2, Type, Undo2 } from "lucide-react";
 import { blank, clamp, deleteDesign, designNames, layer, loadDesign, saveDesigns, type Design, type Layer } from "../lib/design";
 import { decode, download, encode, formats, importImage, paint, validSize, type Format } from "../lib/raster";
 import { href, pick, type Locale } from "../lib/routes";
@@ -23,6 +23,9 @@ export function CanvasEditor({locale}:{locale:Locale}) {
   const [selected,select]=useState("");
   const [notice,tell]=useState("");
   const [format,setFormat]=useState<Format>("png");
+  const [zoom,setZoom]=useState(100);
+  const [quality,setQuality]=useState(94);
+  const [guides,setGuides]=useState({x:false,y:false});
   const [ready,setReady]=useState(false);
   const [past,setPast]=useState<Design[]>([]);
   const [future,setFuture]=useState<Design[]>([]);
@@ -41,7 +44,7 @@ export function CanvasEditor({locale}:{locale:Locale}) {
     setDoc(next); setWidth(String(next.width)); setHeight(String(next.height));
   },[]);
   const open=useCallback((next:Design)=>{
-    replace(next); select(""); setPast([]); setFuture([]); tell("");
+    replace(next); setZoom(100); select(""); setPast([]); setFuture([]); tell("");
   },[replace]);
   useEffect(()=>{
     let canceled=false;
@@ -66,13 +69,13 @@ export function CanvasEditor({locale}:{locale:Locale}) {
         if(!canceled) cache.set(src,img);
       }));
       if(!canceled && surface.current) {
-        paint(surface.current,doc,cache,Math.min(1,1440/Math.max(doc.width,doc.height)));
+        paint(surface.current,doc,cache,Math.min(1,1440*zoom/100/Math.max(doc.width,doc.height)));
         setReady(true);
       }
     }
     void render().catch(()=>{if(!canceled){tell(badImage);setReady(false);}});
     return ()=>{canceled=true;};
-  },[doc,badImage]);
+  },[doc,badImage,zoom]);
 
   function remember(previous:Design) {
     setPast(stack=>[...stack.slice(-39),previous]); setFuture([]); tell("");
@@ -96,7 +99,9 @@ export function CanvasEditor({locale}:{locale:Locale}) {
     const img=await decode(src);
     const scale=Math.min(doc.width*.88/img.width,doc.height*.88/img.height);
     images.current.set(src,img);
-    add(layer("image",doc.width/2,doc.height/2,img.width*scale,img.height*scale,{src,fit:true}));
+    add(layer("image",doc.width/2,doc.height/2,
+      doc.layers.length ? img.width*scale : doc.width,
+      doc.layers.length ? img.height*scale : doc.height,{src,fit:true}));
   }
   function arrange(delta:number) {
     if(!active) return;
@@ -131,7 +136,7 @@ export function CanvasEditor({locale}:{locale:Locale}) {
     try {
       const output=document.createElement("canvas");
       paint(output,doc,images.current);
-      download(await encode(output,format,94),(doc.name.trim()||"filuma")+"."+format);
+      download(await encode(output,format,quality),(doc.name.trim()||"filuma")+"."+format);
     } catch {tell(t("Export failed. Try a smaller size or PNG.","تعذر التصدير. جرّب حجمًا أصغر أو PNG."));}
   }
 
@@ -159,9 +164,13 @@ export function CanvasEditor({locale}:{locale:Locale}) {
     const {x,y}=coords(e), l=g.layer;
     const angle=(a:number,b:number)=>Math.atan2(b-l.y,a-l.x);
     const scale=Math.max(.03,Math.hypot(x-l.x,y-l.y)/Math.max(1,Math.hypot(g.x-l.x,g.y-l.y)));
+    const threshold=e.altKey ? 0 : 6*doc.width/surface.current!.getBoundingClientRect().width;
+    const snapX=Math.abs(l.x+x-g.x-doc.width/2)<threshold;
+    const snapY=Math.abs(l.y+y-g.y-doc.height/2)<threshold;
+    if(g.mode==="move") setGuides({x:snapX,y:snapY});
     const patch=g.mode==="rotate" ? {rotation:Math.round(l.rotation+(angle(x,y)-angle(g.x,g.y))*180/Math.PI)}
       : g.mode==="size" ? {w:l.w*scale,h:l.h*scale,size:l.size && l.size*scale}
-      : {x:l.x+x-g.x,y:l.y+y-g.y};
+      : {x:snapX ? doc.width/2 : l.x+x-g.x,y:snapY ? doc.height/2 : l.y+y-g.y};
     setDoc({...g.start,layers:g.start.layers.map(item=>item===l ? {...item,...patch} : item)});
   }
   function keys(e:KeyboardEvent) {
@@ -200,23 +209,38 @@ export function CanvasEditor({locale}:{locale:Locale}) {
       <button onClick={()=>add(layer("text",doc.width/2,doc.height/2,doc.width*.8,small*.19,{text:t("Your text","نصك هنا"),color:"#ffffff",font:kit.fonts.heading,size:small*.105,align:"center",bold:true}))}><Type/>{types.text}</button>
       <button aria-label={types.rectangle} title={types.rectangle} onClick={()=>add(layer("rectangle",doc.width/2,doc.height/2,small*.42,small*.27,{color:colors[0]}))}><Square/></button>
       <button aria-label={types.ellipse} title={types.ellipse} onClick={()=>add(layer("ellipse",doc.width/2,doc.height/2,small*.3,small*.3,{color:colors[1]}))}><Circle/></button>
-      <button aria-label={t("Undo","تراجع")} disabled={!past.length} onClick={()=>step(false)}><Undo2/></button>
-      <button aria-label={t("Redo","إعادة")} disabled={!future.length} onClick={()=>step(true)}><Redo2/></button>
+      <button title={t("Undo","تراجع")} aria-label={t("Undo","تراجع")} disabled={!past.length} onClick={()=>step(false)}><Undo2/></button>
+      <button title={t("Redo","إعادة")} aria-label={t("Redo","إعادة")} disabled={!future.length} onClick={()=>step(true)}><Redo2/></button>
       <button className="ad-save" onClick={save}><Save/>{t("Save locally","حفظ محلي")}</button>
       <FormatPicker locale={locale} format={format} setFormat={setFormat}/>
+      {format!=="png" && <label className="ad-quality">{t("Quality","الجودة")} {quality}%
+        <input type="range" min="1" max="100" value={quality} onChange={e=>setQuality(+e.target.value)}/>
+      </label>}
       <button className="button primary" disabled={!ready} onClick={exportFile}><Download/>{t("Export","تصدير")}</button>
     </div>
     {notice && <p role="status">{notice}</p>}
     <div className="ad-layout">
       <div className="ad-workspace">
-        <div className="ad-stage">
+        <div className="ad-row ad-view">
+          <bdi>{doc.width} × {doc.height} px · {format.toUpperCase()}</bdi>
+          <div className="ad-row">
+            <button aria-label={t("Zoom out","تصغير")} disabled={zoom<=50} onClick={()=>setZoom(zoom-25)}><Minus/></button>
+            <bdi>{zoom}%</bdi>
+            <button aria-label={t("Zoom in","تكبير")} disabled={zoom>=250} onClick={()=>setZoom(zoom+25)}><Plus/></button>
+            <button aria-label={t("Fit view","ملاءمة العرض")} title={t("Fit view","ملاءمة العرض")} onClick={()=>setZoom(100)}><Maximize/></button>
+          </div>
+        </div>
+        <div className="ad-stage ad-scroll" dir="ltr">
           <div className="ad-paper" dir="ltr" role="group" tabIndex={0} aria-label={t("Canvas · arrow keys move selection","لوحة التصميم · حرّك العنصر بالأسهم")}
-            style={{width:"min(100cqw, "+(100*doc.width/doc.height)+"cqh)",aspectRatio:doc.width/doc.height}}
+            style={{width:"min("+zoom+"cqw, "+(zoom*doc.width/doc.height)+"cqh)",aspectRatio:doc.width/doc.height}}
             onPointerDown={begin} onPointerMove={move} onLostPointerCapture={()=>{
               if(drag.current && drag.current.start!==doc) remember(drag.current.start);
+              setGuides({x:false,y:false});
               drag.current=null;
             }}>
             <canvas ref={surface}/>
+            {guides.x && <i className="ad-guide vertical"/>}
+            {guides.y && <i className="ad-guide horizontal"/>}
             {!doc.layers.length && <div className="ad-empty"><Layers/>{t("Import a photo or add a layer","استورد صورة أو أضف طبقة")}</div>}
             {active && <div className="ad-selection" style={{
               left:(active.x-active.w/2)*100/doc.width+"%",top:(active.y-active.h/2)*100/doc.height+"%",
@@ -225,7 +249,7 @@ export function CanvasEditor({locale}:{locale:Locale}) {
             </div>}
           </div>
         </div>
-        <div className="ad-row ad-caption"><bdi>{doc.width} × {doc.height} px</bdi><small>{t("Saved designs are visible in this browser · Arrow keys move · Shift for 10 px","التصاميم المحفوظة مرئية في هذا المتصفح · للتحريك استخدم الأسهم أو Shift مع الأسهم لعشر بكسلات")}</small></div>
+        <div className="ad-row ad-caption"><small>{t("Saved designs are visible in this browser · Arrow keys move · Shift for 10 px","التصاميم المحفوظة مرئية في هذا المتصفح · للتحريك استخدم الأسهم أو Shift مع الأسهم لعشر بكسلات")}</small></div>
       </div>
       <aside className="ad-panel">
         <label>{t("Design name","اسم التصميم")}<input value={doc.name} placeholder={title} maxLength={120} onChange={e=>setDoc({...doc,name:e.target.value})}/></label>
@@ -245,34 +269,52 @@ export function CanvasEditor({locale}:{locale:Locale}) {
           {media.logo && <button onClick={()=>void insert(media.logo!).catch(()=>tell(badImage))}>{t("Add logo","أضف الشعار")}</button>}
           {media.references.map((src,i)=><button key={i} aria-label={t("Add reference ","أضف مرجعًا ")+(i+1)} onClick={()=>void insert(src).catch(()=>tell(badImage))}>{i+1} +</button>)}
         </div>
-        <h2>{t("Layers","الطبقات")}</h2>
+        <h2>{t("Layers","الطبقات")} <small>({doc.layers.length})</small></h2>
+        {!doc.layers.length && <small>{t("Images, text and shapes appear here.","تظهر الصور والنصوص والأشكال هنا.")}</small>}
         <div className="ad-layers">{doc.layers.slice().reverse().map((l,i)=>
           <button key={l.id} aria-pressed={selected===l.id} onClick={()=>select(l.id)}>
+            {l.kind==="image" ? <ImagePlus/> : l.kind==="text" ? <Type/> : l.kind==="ellipse" ? <Circle/> : <Square/>}
             <small>{doc.layers.length-i}</small><bdi>{l.text || types[l.kind]}</bdi>
           </button>)}</div>
         {active && <>
           <div className="ad-row">
-            <button aria-label={t("Move up","رفع")} disabled={doc.layers.at(-1)===active} onClick={()=>arrange(1)}><ArrowUp/></button>
-            <button aria-label={t("Move down","خفض")} disabled={doc.layers[0]===active} onClick={()=>arrange(-1)}><ArrowDown/></button>
-            <button onClick={()=>arrange(0)}><Trash2/>{t("Delete","حذف")}</button>
+            <button title={t("Move up","رفع")} aria-label={t("Move up","رفع")} disabled={doc.layers.at(-1)===active} onClick={()=>arrange(1)}><ArrowUp/></button>
+            <button title={t("Move down","خفض")} aria-label={t("Move down","خفض")} disabled={doc.layers[0]===active} onClick={()=>arrange(-1)}><ArrowDown/></button>
+            <button aria-label={t("Center horizontally","توسيط أفقي")} title={t("Center horizontally","توسيط أفقي")} onClick={()=>change({x:doc.width/2})}><AlignCenterHorizontal/></button>
+            <button aria-label={t("Center vertically","توسيط رأسي")} title={t("Center vertically","توسيط رأسي")} onClick={()=>change({y:doc.height/2})}><AlignCenterVertical/></button>
+            <button aria-label={t("Delete","حذف")} title={t("Delete","حذف")} onClick={()=>arrange(0)}><Trash2/></button>
           </div>
           {active.kind==="text" && <>
             <label>{t("Text content","محتوى النص")}<textarea dir="auto" rows={3} maxLength={1000} value={active.text} onChange={e=>change({text:e.target.value})}/></label>
             <div className="ad-pair">
               <label>{t("Font","الخط")}<select value={active.font} onChange={e=>change({font:e.target.value})}>
-                {[...new Set([active.font,kit.fonts.heading,kit.fonts.body,"Arial","Tahoma","Georgia","Verdana","Courier New"])].map(font=><option key={font}>{font}</option>)}
+                {[...new Set([active.font,kit.fonts.heading,kit.fonts.body,"Arial","Tahoma","Segoe UI","Traditional Arabic","Georgia","Verdana","Courier New"])].map(font=><option key={font}>{font}</option>)}
               </select></label>
               <label>{t("Font size","حجم الخط")}<input type="number" min={1} max={1000} value={Math.round(active.size!)} onChange={e=>change({size:clamp(+e.target.value,1,1000)})}/></label>
             </div>
             <div className="ad-row">
-              <button aria-pressed={!!active.bold} onClick={()=>change({bold:!active.bold})}><b>B</b></button>
+              <button aria-label={t("Bold","عريض")} aria-pressed={!!active.bold} onClick={()=>change({bold:!active.bold})}><b>B</b></button>
               {(["left","center","right"] as const).map((align,i)=><button key={align} aria-pressed={active.align===align} onClick={()=>change({align})}>{t(["Left","Center","Right"][i],["يسار","وسط","يمين"][i])}</button>)}
             </div>
             {active.background && <label className="ad-color">{t("Fill","التعبئة")}<input type="color" value={active.background} onChange={e=>change({background:e.target.value})}/></label>}
           </>}
           {active.kind!=="image" ? <label className="ad-color">{t("Color","اللون")}<input type="color" value={active.color} onChange={e=>change({color:e.target.value})}/></label>
-            : <div className="ad-row"><button aria-pressed={!!active.fit} onClick={()=>change({fit:!active.fit})}>{t("Fit","احتواء")}</button>
-              <button aria-pressed={!!active.shade} onClick={()=>change({shade:!active.shade})}>{t("Shade","تظليل")}</button></div>}
+            : <>
+              <div className="ad-row ad-modes">
+                <button aria-pressed={!!active.fit} onClick={()=>change({fit:true,crop:undefined})}>{t("Fit","احتواء")}</button>
+                <button aria-pressed={!active.fit && !active.crop} onClick={()=>change({fit:false,crop:undefined})}>{t("Fill","ملء")}</button>
+                <button aria-pressed={!!active.crop} onClick={()=>change({fit:false,crop:active.crop ?? {scale:1.2,x:50,y:50}})}><Crop/>{t("Crop","قص")}</button>
+              </div>
+              {active.crop && (["scale","x","y"] as const).map((key,i)=>{
+                const crop=active.crop!;
+                const value=Math.round(crop[key]*(i===0 ? 100 : 1));
+                return <label key={key}>{[t("Crop zoom","تكبير القص"),t("Horizontal focus","البؤرة الأفقية"),t("Vertical focus","البؤرة الرأسية")][i]} · {value}%
+                  <input type="range" dir="ltr" min={i===0?100:0} max={i===0?300:100} value={value}
+                    onChange={e=>change({crop:{...crop,[key]:+e.target.value/(i===0?100:1)}})}/>
+                </label>;
+              })}
+              <button aria-pressed={!!active.shade} onClick={()=>change({shade:!active.shade})}>{t("Shade","تظليل")}</button>
+            </>}
           <div className="ad-pair">
             {(["x","y","w","h","rotation"] as const).map((key,i)=><label key={key}>{t(["X","Y","Layer width","Layer height","Rotation"][i],["X","Y","عرض الطبقة","ارتفاع الطبقة","دوران"][i])}
               <input type="number" value={Math.round(active[key])} onChange={e=>change({[key]:clamp(+e.target.value,i===2||i===3?1:-16000,16000)})}/></label>)}

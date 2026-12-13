@@ -4,6 +4,7 @@ import type { Locale } from "./routes";
 export type Layer = {
   id: string; kind: "text" | "image" | "rectangle" | "ellipse";
   x: number; y: number; w: number; h: number; rotation: number; opacity: number; color: string;
+  crop?: { scale:number; x:number; y:number };
   src?: string; fit?: boolean; arch?: boolean; shade?: boolean;
   text?: string; font?: string; size?: number; align?: "left" | "center" | "right";
   bold?: boolean; background?: string;

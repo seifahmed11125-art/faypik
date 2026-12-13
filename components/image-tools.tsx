@@ -17,6 +17,9 @@ export function ImageTools({locale}:{locale:Locale}) {
   const [box,setBox]=useState<Box>({x:0,y:0,w:1,h:1});
   const [size,setSize]=useState({w:1,h:1});
   const [linked,link]=useState(true);
+  const [fit,setFit]=useState(true);
+  const [showOutput,show]=useState(false);
+  const outputPreview=useRef<HTMLCanvasElement>(null);
   const [format,setFormat]=useState<Format>("webp");
   const [quality,setQuality]=useState(82);
   const [result,setResult]=useState<Blob>();
@@ -34,6 +37,22 @@ export function ImageTools({locale}:{locale:Locale}) {
     const ctx=canvas.getContext("2d")!;
     ctx.drawImage(source.image,0,0,canvas.width,canvas.height);
   },[source,w,h]);
+
+  useEffect(()=>{
+    if(!result || !showOutput) return;
+    let stale=false;
+    createImageBitmap(result).then(bitmap=>{
+      const canvas=outputPreview.current;
+      if(canvas && !stale) {
+        const scale=Math.min(1,1600/Math.max(bitmap.width,bitmap.height));
+        canvas.width=Math.max(1,Math.round(bitmap.width*scale));
+        canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+        canvas.getContext("2d")?.drawImage(bitmap,0,0,canvas.width,canvas.height);
+      }
+      bitmap.close();
+    }).catch(()=>{if(!stale)setError(true);});
+    return ()=>{stale=true;};
+  },[result,showOutput]);
 
   function crop(next:Box) {
     setResult(undefined);
@@ -55,8 +74,10 @@ export function ImageTools({locale}:{locale:Locale}) {
       const ctx=output.getContext("2d")!;
       if(format==="jpeg"){ctx.fillStyle="#ffffff";ctx.fillRect(0,0,size.w,size.h);}
       ctx.imageSmoothingQuality="high";
-      ctx.drawImage(source.image,box.x,box.y,box.w,box.h,0,0,size.w,size.h);
-      setResult(await encode(output,format,quality));
+      const scale=(fit ? Math.min : Math.max)(size.w/box.w,size.h/box.h);
+      const dw=box.w*scale,dh=box.h*scale;
+      ctx.drawImage(source.image,box.x,box.y,box.w,box.h,(size.w-dw)/2,(size.h-dh)/2,dw,dh);
+      setResult(await encode(output,format,quality)); show(true);
     } catch {setError(true);} finally {setBusy(false);}
   }
 
@@ -82,8 +103,15 @@ export function ImageTools({locale}:{locale:Locale}) {
     {error && <p role="alert">{t("Processing failed. Try a PNG, JPEG or WebP under 20 MB and 40 MP.","تعذرت المعالجة. جرّب PNG أو JPEG أو WebP أقل من ٢٠ ميجابايت و٤٠ ميجابكسل.")}</p>}
     <div className="ad-layout">
       <div className="ad-workspace">
+        <div className="ad-row ad-view">
+          <strong>{result && showOutput ? t("Output preview","معاينة الناتج") : t("Crop preview","معاينة القص")}</strong>
+          {result && <button onClick={()=>show(!showOutput)}>{showOutput ? t("Edit crop","تعديل القص") : t("View output","عرض الناتج")}</button>}
+        </div>
         <div className="ad-stage">
-          {source ? <div className="ad-crop" dir="ltr" style={{width:"min(100cqw, "+100*w/h+"cqh)",aspectRatio:w/h}}
+          {result && showOutput && <div className="ad-output" style={{width:"min(100cqw, "+100*size.w/size.h+"cqh)",aspectRatio:size.w/size.h}}>
+            <canvas ref={outputPreview}/>
+          </div>}
+          {source ? <div hidden={!!result && showOutput} className="ad-crop" dir="ltr" style={{width:"min(100cqw, "+100*w/h+"cqh)",aspectRatio:w/h}}
             onPointerDown={e=>{if(!busy && e.isPrimary){start.current=point(e);e.currentTarget.setPointerCapture(e.pointerId);}}}
             onLostPointerCapture={()=>{start.current=null;}}
             onPointerMove={e=>{
@@ -95,7 +123,7 @@ export function ImageTools({locale}:{locale:Locale}) {
             <i style={{left:box.x/w*100+"%",top:box.y/h*100+"%",width:box.w/w*100+"%",height:box.h/h*100+"%"}}/>
           </div> : <div className="ad-empty"><Crop/>{t("Select a PNG, JPEG or WebP","اختر PNG أو JPEG أو WebP")}</div>}
         </div>
-        <small>{t("Drag on the image to crop or enter pixel values.","اسحب على الصورة للقص أو أدخل القيم بالبكسل.")}</small>
+        <small hidden={!!result && showOutput}>{t("Drag on the image to crop or enter pixel values.","اسحب على الصورة للقص أو أدخل القيم بالبكسل.")}</small>
       </div>
       <fieldset className="ad-panel" disabled={!source||busy}>
         <div className="ad-row"><h2>{t("Crop","قص")}</h2>
@@ -121,11 +149,18 @@ export function ImageTools({locale}:{locale:Locale}) {
           if(!linked){setSize({...size,h:Math.max(1,Math.round(size.w*box.h/box.w))});setResult(undefined);}
           link(!linked);
         }}>{t("Lock aspect ratio","تثبيت النسبة")}</button>
+        {!linked && <>
+          <div className="ad-row ad-modes">
+            <button aria-pressed={fit} onClick={()=>{setFit(true);setResult(undefined);}}>{t("Fit","احتواء")}</button>
+            <button aria-pressed={!fit} onClick={()=>{setFit(false);setResult(undefined);}}>{t("Fill","ملء")}</button>
+          </div>
+          <small>{fit ? t("Keep the full crop. Extra space is white for JPEG and transparent otherwise.","احتفظ بالقص كاملًا. المساحة الإضافية بيضاء في JPEG وشفافة في غيره.") : t("Trim edges to fill the output.","قص الأطراف لملء المقاس.")}</small>
+        </>}
         <FormatPicker locale={locale} format={format} setFormat={value=>{setFormat(value);setResult(undefined);}}/>
         {format!=="png" ? <label>{t("Quality","الجودة")} · {quality}%
           <input type="range" min={1} max={100} value={quality} onChange={e=>{setQuality(+e.target.value);setResult(undefined);}}/>
         </label> : <small>{t("Lossless PNG","PNG بدون فقد")}</small>}
-        <button className="button primary" disabled={!validSize(size.w)||!validSize(size.h)} onClick={process}>{t("Process image","معالجة الصورة")}</button>
+        <button className="button primary" disabled={!validSize(size.w)||!validSize(size.h)} onClick={process}>{busy ? t("Processing…","جارٍ المعالجة…") : t("Process image","معالجة الصورة")}</button>
         {result && <>
           <p role="status">{t("Processed","الناتج")} · <bdi>{size.w} × {size.h} · {bytes(result.size)}</bdi></p>
           <button onClick={()=>download(result,"filuma."+format)}><Download/>{t("Download","تنزيل")}</button>

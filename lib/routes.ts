@@ -2,9 +2,10 @@ export const locales = ["en", "ar"] as const;
 export type Locale = (typeof locales)[number];
 
 export const groups = [
-  { label: ["Discover", "اكتشف"], routes: ["explore", "library", "prompts", "saved"] },
-  { label: ["Create", "إنشاء"], routes: ["image", "video", "canvas", "campaign", "image-tools", "tools", "assistant"] },
-  { label: ["Workspace", "مساحة العمل"], routes: ["projects", "files", "generate", "models", "brand", "connections", "pricing", "billing", "account"] },
+  { label: ["Create", "إنشاء"], routes: ["image", "video", "canvas", "image-tools", "tools", "campaign"] },
+  { label: ["Discover", "استكشف"], routes: ["explore", "models", "library", "prompts", "assistant"] },
+  { label: ["Workspace", "مساحة العمل"], routes: ["projects", "saved", "brand", "generate", "files"] },
+  { label: ["Manage", "إدارة"], routes: ["connections", "pricing", "billing", "account"] },
 ] as const;
 
 export const routeLabels = {

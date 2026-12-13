@@ -7,11 +7,11 @@ import { pick, type Locale } from "../lib/routes";
  * These are illustrative art assets, not stock photography and not model output.
  */
 const works = [
-  { src: "/art/hero-pavilion.avif", title: ["Desert architecture", "عمارة الصحراء"], tag: ["Architecture", "عمارة"], span: "hero" },
-  { src: "/art/hero-monolith.avif", title: ["Obsidian caustic", "انكسار الأوبسيديان"], tag: ["Product", "منتج"], span: "wide" },
+  { src: "/art/concept-3.avif", title: ["Desert architecture", "عمارة الصحراء"], tag: ["Architecture", "عمارة"], span: "hero" },
+  { src: "/art/concept-10.svg", title: ["Packaging study", "دراسة تغليف"], tag: ["Advertising", "إعلانات"], span: "wide" },
   { src: "/art/concept-1.avif", title: ["Editorial muse", "أزياء تحريرية"], tag: ["Fashion", "أزياء"], span: "square" },
   { src: "/art/concept-4.avif", title: ["Liquid identity", "هوية سائلة"], tag: ["3D", "ثلاثي الأبعاد"], span: "square" },
-  { src: "/art/concept-5.avif", title: ["Soft horizon", "أفق هادئ"], tag: ["Landscape", "مناظر"], span: "wide" },
+  { src: "/art/concept-7.svg", title: ["Orbit collection", "مجموعة المدارات"], tag: ["Surreal", "سريالي"], span: "wide" },
   { src: "/art/concept-0.avif", title: ["Refracted glass", "زجاج منحوت"], tag: ["Sculpture", "نحت ضوئي"], span: "wide" },
 ] as const;
 
@@ -20,14 +20,14 @@ export function CreativeGallery({ locale }: { locale: Locale }) {
   return (
     <>
       <div className="creative-bento">
-        {works.map((work, index) => (
+        {works.map((work) => (
           <figure className={`bento-card bento-${work.span}`} key={work.src}>
             <Image
               src={work.src}
               alt={t(work.title[0], work.title[1])}
               fill
               sizes={work.span === "square" ? "(max-width: 760px) 94vw, 24vw" : "(max-width: 760px) 94vw, 48vw"}
-              loading={index < 2 ? "eager" : "lazy"}
+              loading="lazy"
             />
             <figcaption>
               <span>{t(work.tag[0], work.tag[1])}</span>

@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Film, Image as ImageIcon, Layers3, Sparkles } from "lucide-react";
 import { creditUsd, modelCredits } from "../lib/pricing";
 import { href, pick, type Locale } from "../lib/routes";
@@ -44,20 +44,20 @@ const ratios = ["1:1", "4:5", "16:9"] as const;
 const presets = [
   {
     id: "pavilion",
-    src: "/art/hero-pavilion.avif",
-    name: ["Architectural dusk", "عمارة الشفق"],
+    src: "/art/concept-3.avif",
+    name: ["Desert light", "ضوء الصحراء"],
     brief: [
-      "Cantilevered travertine pavilion above still water, blue hour rim light",
-      "جناح حجر جيري معلق فوق مياه هادئة وإضاءة شفق زرقاء",
+      "Sandstone and glass, sculpted shadows in late afternoon sun",
+      "حجر رملي وزجاج وظلال منحوتة في ضوء العصر",
     ],
   },
   {
     id: "monolith",
-    src: "/art/hero-monolith.avif",
-    name: ["Obsidian product", "منتج أوبسيديان"],
+    src: "/art/concept-2.avif",
+    name: ["Fragrance campaign", "حملة عطر"],
     brief: [
-      "Smoked crystal perfume monolith on wet slate with cyan caustics",
-      "زجاجة عطر داكنة على حجر مبلل بانكسارات ضوء سماوية",
+      "Sculpted fragrance bottle, burgundy backdrop and a silver rim light",
+      "زجاجة عطر منحوتة وخلفية عنابية وإضاءة فضية على الحواف",
     ],
   },
   {
@@ -77,6 +77,14 @@ const presets = [
  */
 export function LandingStudioDemo({ locale }: { locale: Locale }) {
   const t = (en: string, ar: string) => pick(locale, en, ar);
+  const frame = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    if (!frame.current) return;
+    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting));
+    observer.observe(frame.current);
+    return () => observer.disconnect();
+  }, []);
   const [engineIdx, setEngineIdx] = useState(0);
   const [ratio, setRatio] = useState<(typeof ratios)[number]>("16:9");
   const [presetIdx, setPresetIdx] = useState(1);
@@ -181,9 +189,9 @@ export function LandingStudioDemo({ locale }: { locale: Locale }) {
         </div>
         <div className="wb-stage-center">
           <div
-            className="wb-frame"
+            ref={frame} className="wb-frame"
             data-ratio={effectiveRatio}
-            data-motion={engine.kind === "video" ? "pan" : "still"}
+            data-motion={visible && engine.kind === "video" ? "pan" : "still"}
           >
             <Image
               src={preset.src}

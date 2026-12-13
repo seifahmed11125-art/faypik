@@ -100,8 +100,17 @@ export function HeroStage({ locale }: { locale: Locale }) {
   const [active, setActive] = useState(0);
   const [paused, setPaused] = useState(false);
   const reducedMotion = useSyncExternalStore(subscribeReducedMotion, getReducedMotion, getReducedMotionServer);
-  const playing = !reducedMotion && !paused;
+  const [visible, setVisible] = useState(false);
+  const playing = !reducedMotion && !paused && visible;
   const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting));
+    observer.observe(canvas);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -111,7 +120,10 @@ export function HeroStage({ locale }: { locale: Locale }) {
 
     let frame = 0;
     const start = performance.now();
+    let last = 0;
     const render = (now: number) => {
+      if (now - last < 32) { frame = requestAnimationFrame(render); return; }
+      last = now;
       const elapsed = (now - start) * 0.00045;
       const w = canvas.width;
       const h = canvas.height;
@@ -158,7 +170,6 @@ export function HeroStage({ locale }: { locale: Locale }) {
                 alt={t(scene.title[0], scene.title[1])}
                 fill
                 sizes="(max-width: 960px) 94vw, 52vw"
-                priority={index === 0}
                 loading={index === 0 ? "eager" : "lazy"}
               />
             </div>
@@ -180,6 +191,7 @@ export function HeroStage({ locale }: { locale: Locale }) {
             <button
               type="button"
               className="director-motion-btn"
+              disabled={reducedMotion}
               onClick={() => setPaused((p) => !p)}
               aria-label={playing ? t("Pause ambient motion", "إيقاف الحركة") : t("Play ambient motion", "تشغيل الحركة")}
             >

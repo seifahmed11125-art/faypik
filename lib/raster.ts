@@ -99,9 +99,11 @@ export function paint(canvas:HTMLCanvasElement,design:Design,images:Map<string,H
     else if(l.kind==="image") {
       const img=images.get(l.src!);
       if(img) {
-        const factor=(l.fit ? Math.min : Math.max)(w/img.naturalWidth,h/img.naturalHeight);
+        const factor=(l.fit ? Math.min : Math.max)(w/img.naturalWidth,h/img.naturalHeight)*(l.crop?.scale ?? 1);
         const dw=img.naturalWidth*factor, dh=img.naturalHeight*factor;
-        ctx.drawImage(img,-dw/2,-dh/2,dw,dh);
+        const left=-w/2+(w-dw)*(l.crop?.x ?? 50)/100;
+        const top=-h/2+(h-dh)*(l.crop?.y ?? 50)/100;
+        ctx.drawImage(img,left,top,dw,dh);
         if(l.shade) {
           const fade=ctx.createLinearGradient(0,-h/2,0,h/2);
           fade.addColorStop(0,"#0005");fade.addColorStop(.4,"#0001");fade.addColorStop(1,"#000b");

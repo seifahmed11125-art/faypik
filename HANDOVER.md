@@ -85,6 +85,14 @@ Lighthouse (indexing on): mobile 100/100/100/100 (LCP 1.52s, CLS 0) · desktop 1
 - Reference image persistence. Only the filename survives saving. Reopening a draft requires selecting the file again.
 - Advanced settings transfer into live generation. Verify and wire seed, negative prompt and output count through the draft handoff before activation.
 
+### Commercial and security checks still open
+
+- Before paid activation, verify current endpoint rights, billing units, quote expiry, server-side per-model prices and rejection of missing prices. Check video duration and output count against actual charges.
+- Exercise global and per-user spending caps, daily limits, concurrency, promotional credit abuse protection, duplicate submissions and failed-job refunds in staging. Require confirmation before expensive runs and keep automatic provider top-ups off.
+- Recheck workspace isolation, private file access and deletion on shared devices. Canvas designs remain in the browser profile. Verify payment eligibility and signed settlement before checkout activation.
+- Pricing, Smart Model Selector changes, AI tool discovery and model or licence reviews are separate milestones. No new inference model was verified in this UI pass.
+
+
 ## 5) Key files
 
 `app/[locale]/[[...slug]]/page.tsx` (landing + routes) · `components/landing.tsx` · `components/studio-preview.tsx` · `components/generation.tsx` · `lib/pricing.ts` · `lib/models.ts` · `lib/brand-kit.ts` · `lib/campaign.ts` · `lib/server/jobs.ts` · `lib/server/provider.ts` · `supabase/migrations/*` · `scripts/test-migrations.ts` · `MILESTONE_4_FILUMA.md` · `COMPETITORS.md` · `PRICING_PLAN.md`

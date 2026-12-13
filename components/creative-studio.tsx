@@ -65,7 +65,9 @@ export function CreativeStudio({ locale, kind, initial, requestedModel, onEdit, 
   const [history, setHistory] = useState<Sample[]>([]);
   const [active, setActive] = useState<Sample>();
   const [w, h] = ratio.split(":").map(Number);
-  const art = active?.art ?? (video ? 5 : 1);
+  const startingArt = artwork ? Number(artwork.image.match(/concept-(\d+)/)?.[1] ?? 1)
+    : video ? 5 : model === "birefnet" ? 2 : model === "aura-sr" ? 3 : model === "flux-edit" ? 4 : 1;
+  const art = active?.art ?? startingArt;
 
   useEffect(() => () => { if (fileUrl) URL.revokeObjectURL(fileUrl); }, [fileUrl]);
 
@@ -116,7 +118,7 @@ export function CreativeStudio({ locale, kind, initial, requestedModel, onEdit, 
 
   function demo() {
     const samples = Array.from({ length: count }, (_, i) => ({
-      id: crypto.randomUUID(), art: ((history[0]?.art ?? (video ? 5 : 1)) + count - i) % 6,
+      id: crypto.randomUUID(), art: ((history[0]?.art ?? startingArt) + count - i) % 6,
       settings,
     }));
     setHistory([...samples, ...history].slice(0, 12));

@@ -2,9 +2,9 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useRef, type ReactNode } from "react";
+import { useRef, useSyncExternalStore, type ReactNode } from "react";
 import {
-  Aperture, Crop, PenTool, AudioLines, BookOpenText, ChevronRight, CircleHelp, Compass, FlaskConical, FolderOpen, Gem, Globe2, Megaphone, Palette,
+  Aperture, Crop, PenTool, PanelLeftClose, PanelLeftOpen, AudioLines, BookOpenText, ChevronRight, CircleHelp, Compass, FlaskConical, FolderOpen, Gem, Globe2, Megaphone, Palette,
   CreditCard, FileLock2, Heart, Images, Shield, UserRound, Layers3, Menu, PanelsTopLeft, Plug, Sparkles, Video, WandSparkles, X,
 } from "lucide-react";
 import { groups, href, label, pick, type Locale, type Route } from "../lib/routes";
@@ -20,11 +20,39 @@ export const icons = {
   assistant: AudioLines, projects: FolderOpen, generate: FlaskConical, models: Layers3, connections: Plug, pricing: Gem,
 };
 
+const railKey = "filuma-compact-nav";
+let fallback: boolean | undefined;
+function compactMode() {
+  try { return fallback ?? (localStorage.getItem(railKey) === "1"); }
+  catch { return fallback ?? false; }
+}
+function subscribeRail(update: () => void) {
+  window.addEventListener("filuma:nav", update);
+  window.addEventListener("storage", update);
+  return () => {
+    window.removeEventListener("filuma:nav", update);
+    window.removeEventListener("storage", update);
+  };
+}
+function toggleRail() {
+  const compact = !compactMode();
+  try { localStorage.setItem(railKey, compact ? "1" : "0"); fallback = undefined; }
+  catch { fallback = compact; }
+  window.dispatchEvent(new Event("filuma:nav"));
+}
+
 export function Shell({ locale, route, children }: { locale: Locale; route: Route; children: ReactNode }) {
   const drawer = useRef<HTMLDialogElement>(null);
   const t = (en: string, ar: string) => pick(locale, en, ar);
   const otherLocale = locale === "en" ? "ar" : "en";
 
+  const compact = useSyncExternalStore(subscribeRail, compactMode, () => false);
+  const control = compact ? t("Expand sidebar", "توسيع الشريط الجانبي") : t("Collapse sidebar", "طي الشريط الجانبي");
+  function positionLabel(link: HTMLAnchorElement) {
+    if (!compact) return;
+    const rect = link.getBoundingClientRect();
+    link.style.setProperty("--hint-y", Math.max(24, Math.min(window.innerHeight - 24, rect.top + rect.height / 2)) + "px");
+  }
   const menu = (
     <>
       <Link className="wordmark" href={href(locale, "explore")} onClick={() => drawer.current?.close()} aria-label="filuma">
@@ -41,7 +69,8 @@ export function Shell({ locale, route, children }: { locale: Locale; route: Rout
             <p>{t(group.label[0], group.label[1])}</p>
             {group.routes.map((item) => {
               const Icon = icons[item];
-              return <Link key={item} href={href(locale, item)} aria-current={item === route ? "page" : undefined} onClick={() => drawer.current?.close()}>
+              return <Link key={item} href={href(locale, item)} aria-label={label(locale, item)}
+                onFocus={e => positionLabel(e.currentTarget)} onMouseEnter={e => positionLabel(e.currentTarget)} aria-current={item === route ? "page" : undefined} onClick={() => drawer.current?.close()}>
                 <Icon size={17} /><span>{label(locale, item)}</span>
               </Link>;
             })}
@@ -56,8 +85,8 @@ export function Shell({ locale, route, children }: { locale: Locale; route: Rout
   );
 
   return (
-    <div className="app-shell">
-      <aside className="sidebar">{menu}</aside>
+    <div className="app-shell" data-compact={compact} data-route={route}>
+      <aside className="sidebar" id="workspace-nav">{menu}</aside>
       <dialog className="drawer" ref={drawer} aria-label={t("Navigation", "التنقل")} onClick={(event) => {
         if (event.target === event.currentTarget) event.currentTarget.close();
       }}>
@@ -69,13 +98,18 @@ export function Shell({ locale, route, children }: { locale: Locale; route: Rout
       <div className="app-body">
         <header className="topbar">
           <button className="icon-button mobile-menu" type="button" aria-label={t("Open menu", "فتح القائمة")} onClick={() => drawer.current?.showModal()}><Menu size={20} /></button>
+          <button className="icon-button rail-toggle" type="button" aria-expanded={!compact}
+            aria-controls="workspace-nav" aria-label={control} title={control} onClick={toggleRail}>
+            {compact ? <PanelLeftOpen className="directional" size={18}/> : <PanelLeftClose className="directional" size={18}/>}
+          </button>
           <div className="crumb"><Aperture size={16} /><span>{t("Workspace", "مساحة العمل")}</span><ChevronRight size={13} className="directional" /><strong>{label(locale, route)}</strong></div>
           <Link href={href(otherLocale, route)} className="language" hrefLang={otherLocale} lang={otherLocale} aria-label={t("العربية — switch language", "English — switch language")}><Globe2 size={16} /><span>{t("العربية", "English")}</span></Link>
           <Link href={href(locale, "image")} className="button primary top-create"><Sparkles size={16} />{t("Create", "إنشاء")}</Link>
         </header>
         <main className="content" id="main" tabIndex={-1}>{children}</main>
         <footer className="footer"><CircleHelp size={15} />
-          {(["privacy", "terms", "refunds"] as const).map((item) => <Link key={item} href={href(locale, item)}>{label(locale, item)}</Link>)}
+          {(["privacy", "terms", "refunds"] as const).map((item) => <Link key={item} href={href(locale, item)} aria-label={label(locale, item)}
+                onFocus={e => positionLabel(e.currentTarget)} onMouseEnter={e => positionLabel(e.currentTarget)}>{label(locale, item)}</Link>)}
         </footer>
       </div>
     </div>

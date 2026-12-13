@@ -67,3 +67,50 @@
   .ad-panel .ad-dims label { flex:1; }
   .artdesk button:not(.primary),.ad-import { padding:8px; }
 }
+
+/* Editing surface and inspector */
+.app-shell:is([data-route=canvas],[data-route=image-tools]) .content { max-width:1920px; padding:18px clamp(12px,1.7vw,32px) 32px; }
+.artdesk .ad-layout { grid-template-columns:minmax(0,1fr) clamp(278px,22vw,330px); gap:16px; }
+.artdesk .ad-toolbar { background:#121420; }
+.artdesk .ad-panel { padding:16px; gap:13px; }
+.artdesk .ad-panel .ad-row { gap:6px; }
+.artdesk .ad-panel .ad-row button { padding:7px 8px; }
+.artdesk .ad-panel h2 { border-top:1px solid var(--line); padding-top:14px; }
+.artdesk .ad-panel label { font-weight:550; }
+.artdesk .ad-panel button,.artdesk .ad-panel :is(input,select,textarea) { font-size:.84rem; }
+.artdesk .ad-panel .ad-layers { max-height:164px; padding:3px; margin:-3px; }
+.artdesk .ad-layers button { gap:9px; min-height:38px; }
+.artdesk .ad-layers button[aria-pressed=true] svg { color:var(--cyan); }
+.artdesk .ad-layers button:not([aria-pressed=true]) { background:transparent; border-color:transparent; }
+.artdesk .ad-layers button:hover { background:#24243b; }
+.artdesk .ad-modes button { flex:1; }
+.artdesk .ad-quality { display:flex; flex-wrap:wrap; align-items:center; gap:5px; font-variant-numeric:tabular-nums; }
+.artdesk .ad-quality input { padding:0; width:82px; min-height:30px; }
+.ad-view { justify-content:space-between; padding:0 2px 10px; color:var(--quiet,#c7cbe2); font-size:.85rem; font-variant-numeric:tabular-nums; }
+.ad-view .ad-row bdi { min-width:44px; text-align:center; }
+.artdesk .ad-view button { min-height:32px; padding:5px 8px; }
+.ad-stage.ad-scroll { display:flex; overflow:auto; scrollbar-width:thin; scrollbar-color:#43465d transparent; }
+.ad-scroll .ad-paper { flex:none; margin:auto; }
+.ad-output { position:relative; background:repeating-conic-gradient(#1f2130 0 25%,#2d3040 0 50%) 0/20px 20px; }
+.ad-guide { position:absolute; pointer-events:none; background:#fc88ef; z-index:1; }
+.ad-guide.vertical { top:0; bottom:0; left:50%; width:1px; }
+.ad-guide.horizontal { left:0; right:0; top:50%; height:1px; }
+.artdesk .ad-stage { height:clamp(410px,calc(100dvh - 310px),1050px); }
+.artdesk .ad-caption small { font-size:.8rem; }
+.artdesk .ad-empty svg { padding:8px; background:#282541; border-radius:14px; width:48px; height:48px; }
+.artdesk .ad-empty { font-size:.96rem; color:#ccd0e6; }
+.artdesk .ad-workspace { top:12px; }
+.artdesk .ad-panel:disabled { opacity:.72; }
+@media(max-width:1050px) {
+  .artdesk .ad-layout { grid-template-columns:minmax(0,1fr) 250px; gap:10px; }
+  .artdesk .ad-panel { padding:12px; }
+}
+@media(max-width:760px) {
+  .artdesk .ad-layout { grid-template-columns:minmax(0,1fr); }
+  .artdesk .ad-stage { height:clamp(285px,48dvh,495px); }
+  .artdesk .ad-toolbar { gap:6px; padding:8px; }
+  .artdesk .ad-view { font-size:.8rem; flex-wrap:wrap; }
+  .artdesk .ad-panel .ad-row button { min-height:40px; }
+  .artdesk .ad-panel .ad-modes button { min-width:72px; }
+  .artdesk .ad-panel .ad-presets button { min-height:56px; }
+}
