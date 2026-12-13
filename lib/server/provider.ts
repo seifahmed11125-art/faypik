@@ -4,17 +4,20 @@ import { required } from "./config";
 import { referenceImage } from "./files";
 import { Problem } from "./config";
 
-export type ProviderJob = { id: string; model_id: ModelId; prompt: string; ratio: string; provider_request_id: string | null; attempts: number; workspace_id?: string; reference_asset_id?: string | null };
+export type ProviderJob = { id: string; model_id: ModelId; prompt: string; ratio: string; provider_request_id: string | null; attempts: number; seed?: number | null; negative_prompt?: string | null; workspace_id?: string; reference_asset_id?: string | null };
 type Poll = { state: "queued" | "running" } | { state: "succeeded"; bytes: Buffer; type: "image/png" | "image/webp" | "video/mp4"; extension: string; billableUnits?: string };
 export class ProviderRejected extends Error {}
 
 const queue = "https://queue.fal.run";
 const providerId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function falBody(job: ProviderJob, reference?: string) {
+export function falBody(job: ProviderJob, reference?: string): Record<string, unknown> {
   if (job.model_id === "wan-22") {
     return {
-      prompt: job.prompt, num_frames: 81, frames_per_second: 16, resolution: "480p", aspect_ratio: job.ratio,
+      prompt: job.prompt,
+      ...(job.seed !== null && job.seed !== undefined ? { seed: job.seed } : {}),
+      ...(job.negative_prompt ? { negative_prompt: job.negative_prompt } : {}),
+      num_frames: 81, frames_per_second: 16, resolution: "480p", aspect_ratio: job.ratio,
       enable_safety_checker: true, enable_output_safety_checker: true, enable_prompt_expansion: false,
     };
   }
@@ -31,7 +34,9 @@ export function falBody(job: ProviderJob, reference?: string) {
     "4:5": { width: 880, height: 1100 },
   };
   const image = {
-    prompt: job.prompt, image_size: sizes[job.ratio as keyof typeof sizes], num_images: 1,
+    prompt: job.prompt,
+    ...(job.seed !== null && job.seed !== undefined ? { seed: job.seed } : {}),
+    image_size: sizes[job.ratio as keyof typeof sizes], num_images: 1,
     output_format: "png", enable_safety_checker: true,
   };
   return job.model_id === "flux-edit"

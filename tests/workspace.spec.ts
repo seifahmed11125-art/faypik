@@ -60,7 +60,7 @@ test("pricing defaults to USD with the four published plans and keeps Arabic dir
   await expect(page.getByText("$0.00", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "EGP" }).click();
   await expect(page.getByRole("button", { name: "EGP" })).toHaveAttribute("aria-pressed", "true");
-  await page.getByRole("link", { name: "Switch to Arabic" }).click();
+  await page.getByRole("link", { name: /switch language/ }).click();
   await expect(page).toHaveURL(/\/ar\/pricing$/);
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await expect(page.getByRole("heading", { name: "الباقات والأرصدة" })).toBeVisible();

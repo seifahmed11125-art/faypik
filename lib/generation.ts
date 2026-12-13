@@ -44,4 +44,12 @@ export function needsPrompt(id: ModelId) {
 }
 
 export const referenceLimit = 2 * 1024 ** 2;
+/** Which connected providers actually accept these advanced settings. */
+export const advancedCapabilities: Record<ModelId, { seed: boolean; negative: boolean }> = {
+  "flux-schnell": { seed: true, negative: false },
+  "wan-22": { seed: true, negative: true },
+  "birefnet": { seed: false, negative: false },
+  "aura-sr": { seed: false, negative: false },
+  "flux-edit": { seed: true, negative: false },
+};
 export const pendingStates: readonly State[] = ["reserved", "submitting", "queued", "running"];

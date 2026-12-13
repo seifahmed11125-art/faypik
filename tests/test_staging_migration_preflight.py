@@ -174,7 +174,7 @@ class ApplyMigrationTests(unittest.TestCase):
     def test_rejects_partial_and_complete_history_before_write(self):
         for pending in (FILENAMES[1:], []):
             with self.subTest(pending=pending), patch.object(preflight, "run_private") as run:
-                with self.assertRaisesRegex(preflight.PreflightError, "exactly eight pending"):
+                with self.assertRaisesRegex(preflight.PreflightError, "exactly nine pending"):
                     preflight.apply_migrations({}, "postgres", pending)
                 run.assert_not_called()
 

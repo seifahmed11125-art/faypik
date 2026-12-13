@@ -10,6 +10,9 @@ const storageOrigin = (() => {
 const mediaOrigin = storageOrigin ? ` ${storageOrigin}` : "";
 
 const config: NextConfig = {
+  // Keep the dev preview artifacts separate from production builds so a running preview is never
+  // invalidated by `next build` or by the Playwright server.
+  distDir: process.env.NEXT_DIST_DIR ?? ".next",
   // Serve AVIF when the browser supports it, then WebP; both are far smaller than PNG/JPEG.
   images: { formats: ["image/avif", "image/webp"] },
   poweredByHeader: false,

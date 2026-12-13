@@ -436,7 +436,7 @@ label textarea { resize: vertical; }
 }
 
 /* ---------- App-wide premium pass ---------- */
-.topbar { position: sticky; inset-block-start: 0; z-index: 4; background: #0b0d15d9; backdrop-filter: blur(14px); }
+.topbar { background: #0b0d15d9; backdrop-filter: blur(14px); }
 .sidebar { background: radial-gradient(420px 260px at 0% 0%, #171331, #0d0f17 62%); }
 .page-heading { position: relative; padding-block-end: 15px; border-block-end: 1px solid var(--line); }
 .page-heading h1 { font-size: clamp(1.55rem, 2.9vw, 2.25rem); letter-spacing: -.04em; }

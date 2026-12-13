@@ -86,7 +86,7 @@ async function main() {
 
     const files = (await readdir(migrationsDir)).filter((name) => name.endsWith(".sql")).sort();
     console.log("migrations:", files.join(", "));
-    assert(files.length === 8, "expected eight migrations");
+    assert(files.length === 9, "expected nine migrations");
     const planMigration = files[5];
 
     // ---- Path 1: fresh database -------------------------------------------------
@@ -147,6 +147,10 @@ async function main() {
     const ignored = await client.query("insert into private.generation_ledger (workspace_id, mode, entry_type, delta_available, delta_reserved, grant_reference) values ($1,'live','grant',100,0,$2) on conflict do nothing", [brandId, grant]);
     assert(ignored.rowCount === 0, "on conflict do nothing keeps the welcome grant idempotent");
 
+    // ---- Advanced settings are persisted on the priced quote ---------------------
+    assert(await scalar(client, "select count(*)::text as value from information_schema.columns where table_schema = 'private' and table_name = 'generation_quotes' and column_name in ('seed', 'negative_prompt')") === "2", "quotes store seed and negative prompt");
+    assert(await scalar(client, "select count(*)::text as value from pg_constraint where conrelid = 'private.generation_quotes'::regclass and contype = 'c' and pg_get_constraintdef(oid) like '%negative_prompt%'") === "1", "negative prompt length is bounded");
+    assert(await scalar(client, "select count(*)::text as value from pg_constraint where conrelid = 'private.generation_quotes'::regclass and contype = 'c' and pg_get_constraintdef(oid) like '%seed%'") === "1", "seed range is bounded");
     // ---- Runtime role: brand_kits privileges and Auth isolation ------------------
     const runtimeSql = await readFile(join(root, "supabase/ops/runtime-role.sql"), "utf8");
     await client.query(runtimeSql);

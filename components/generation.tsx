@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import { FlaskConical, Sparkles } from "lucide-react";
-import { isModel, models, needsPrompt, pendingStates, referenceLimit, type ModelId, type QuoteSummary, type State, type WorkspaceSummary } from "../lib/generation";
+import { advancedCapabilities, isModel, models, needsPrompt, pendingStates, referenceLimit, type ModelId, type QuoteSummary, type State, type WorkspaceSummary } from "../lib/generation";
 import { pick, type Locale } from "../lib/routes";
 import { PageHeading } from "./shell";
 
@@ -186,6 +186,7 @@ function GenerationPanel({ locale, initialModel, invalidConfirmation, studio, ed
       const next = await api<QuoteSummary>("/api/generation", {
         action: "quote", modelId: chosen, projectId, referenceId, referenceConsent: data.get("consent") === "on",
         prompt: data.get("prompt"), ratio: data.get("ratio"),
+        seed: data.get("seed") || undefined, negativePrompt: data.get("negativePrompt") || undefined,
       });
       setOffer({ ...next, idempotencyKey: crypto.randomUUID() });
     });
@@ -246,6 +247,8 @@ function GenerationPanel({ locale, initialModel, invalidConfirmation, studio, ed
               {models[chosen].ratios.length > 1 ? <label>{t("Aspect ratio", "نسبة الأبعاد")}
                 <select name="ratio" key={chosen} defaultValue={models[chosen].ratios.find((ratio) => ratio === draft?.ratio)}>{models[chosen].ratios.map((ratio) => <option key={ratio}>{ratio}</option>)}</select>
               </label> : <input type="hidden" name="ratio" value={models[chosen].ratios[0]} />}
+              {advancedCapabilities[chosen].seed && <label>{t("Seed (optional)", "Seed (اختياري)")}<input name="seed" type="number" min={0} max={2147483647} inputMode="numeric" /><small>{t("Same seed + prompt = repeatable result.", "نفس الـ seed والوصف = نتيجة قابلة للتكرار.")}</small></label>}
+              {advancedCapabilities[chosen].negative && <label>{t("Negative prompt", "الوصف السلبي")}<textarea name="negativePrompt" rows={2} maxLength={500} placeholder={t("blur, text, watermark", "ضبابية، نص، علامة مائية")} /></label>}
               {models[chosen].reference && <>
                 <label>{t("Reference image", "الصورة المرجعية")}<input name="reference" type="file" accept="image/png" required onChange={() => setReference(undefined)} />
                   <small>{t("PNG, up to 1024 × 1024 and 2 MB.", "PNG لحد ١٠٢٤ × ١٠٢٤ و٢ ميجابايت.")}</small></label>
