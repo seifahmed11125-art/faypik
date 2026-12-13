@@ -56,8 +56,8 @@ async function api<T>(path: string, body?: Record<string, unknown>): Promise<T> 
   return result;
 }
 
-export function Generation({ locale, studio, editor, draft }: {
-  locale: Locale; studio?: "Image" | "Video"; editor?: boolean; draft?: { prompt: string; ratio: string; projectId: string };
+export function Generation({ locale, studio, editor, draft, children }: {
+  children?: React.ReactNode; locale: Locale; studio?: "Image" | "Video"; editor?: boolean; draft?: { prompt: string; ratio: string; projectId: string };
 }) {
   const query = useSearchParams();
   const preferred = query.get("model");
@@ -66,13 +66,13 @@ export function Generation({ locale, studio, editor, draft }: {
   const matches = known && (editor ? models[known].reference : !studio || (models[known].kind === studio && !models[known].reference));
   const initial = matches ? known : defaultModel;
   return <GenerationPanel key={initial} locale={locale} initialModel={initial} studio={studio} editor={editor}
-    draft={draft} initialProject={draft?.projectId || query.get("project") || ""} invalidConfirmation={query.get("confirmation") === "invalid"} />;
+    draft={draft} initialProject={draft?.projectId || query.get("project") || ""} invalidConfirmation={query.get("confirmation") === "invalid"}>{children}</GenerationPanel>;
 }
 
 const reviewOnly = process.env.NEXT_PUBLIC_FAYPIK_REVIEW_ONLY === "true";
 
-function GenerationPanel({ locale, initialModel, invalidConfirmation, studio, editor, initialProject, draft }: {
-  locale: Locale; initialModel: ModelId; invalidConfirmation: boolean; studio?: "Image" | "Video"; editor?: boolean; initialProject: string; draft?: { prompt: string; ratio: string };
+function GenerationPanel({ children, locale, initialModel, invalidConfirmation, studio, editor, initialProject, draft }: {
+  children?: React.ReactNode; locale: Locale; initialModel: ModelId; invalidConfirmation: boolean; studio?: "Image" | "Video"; editor?: boolean; initialProject: string; draft?: { prompt: string; ratio: string };
 }) {
   const t = (en: string, ar: string) => pick(locale, en, ar);
   const [summary, setSummary] = useState<WorkspaceSummary>();
@@ -226,7 +226,7 @@ function GenerationPanel({ locale, initialModel, invalidConfirmation, studio, ed
       {issue && <p className="notice" role="alert">{t(errorText[0], errorText[1])}</p>}
       {message && <p className="notice" role="status">{message}</p>}
       {loading && <p role="status">{t("Loading workspace…", "جاري تحميل مساحة العمل…")}</p>}
-      {!summary && !signedOut && (reviewOnly || issue === "generation_disabled") && <StudioPreview locale={locale} kind={studio} />}
+      {!summary && !signedOut && (reviewOnly || issue === "generation_disabled") && (children ?? <StudioPreview locale={locale} kind={studio} />)}
       {signedOut && <form className="panel form-stack account-form" onSubmit={signIn}>
         <h2>{t("Sign in to your workspace", "سجّل الدخول لمساحة عملك")}</h2>
         <label>{t("Email", "البريد الإلكتروني")}<input name="email" type="email" required maxLength={254} autoComplete="email" /></label>
@@ -297,7 +297,7 @@ function GenerationPanel({ locale, initialModel, invalidConfirmation, studio, ed
             </> : <p>{t("Review a quote before reserving credits.", "راجع عرض التكلفة قبل حجز الرصيد.")}</p>}
           </section>
         </section>}
-        <section className="section">
+        <section className={studio ? "section creative-jobs" : "section"}>
           <div className="section-heading"><h2>{t("Recent jobs", "الطلبات الأخيرة")}</h2>
             <button className="button secondary" type="button" disabled={pending} onClick={() => void action(() => refresh())}>{t("Refresh", "تحديث")}</button>
           </div>

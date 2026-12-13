@@ -1,16 +1,14 @@
 "use client";
 
-import { Box, Clapperboard, FileText, Search, Sparkles } from "lucide-react";
+import { Box, Search } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useRef, useState, type FormEvent } from "react";
+import { useState } from "react";
 import { href, pick, type Locale } from "../lib/routes";
-import { allModels, availableModels, statusLabel, type ModelEntry } from "../lib/models";
-import { modelCredits } from "../lib/pricing";
-import { brandPrompt, isBrandKitReady } from "../lib/brand-kit";
+import { allModels, statusLabel, type ModelEntry } from "../lib/models";
+import { CreativeStudio } from "./creative-studio";
 import { useProjects, type Draft } from "../lib/local-store";
 import { Generation } from "./generation";
-import { useBrandKit } from "./brand-store";
 import { SmartModelSelector } from "./model-selector";
 import { changeWorkspace, useCloudWorkspace } from "./cloud-workspace";
 import { PageHeading } from "./shell";
@@ -75,23 +73,27 @@ export function Studio({ locale, kind }: { locale: Locale; kind: Kind }) {
     || (query.get("view") !== "generate" && Boolean(requestedModel && requestedModel !== defaultLabel));
   const params = Object.fromEntries(query);
   return <>
-    <PageHeading title={kind === "Video" ? t("Video Studio", "استوديو الفيديو") : t("Image Studio", "استوديو الصور")}
-      description={t("Generate from a prompt or save a project draft.", "ولّد من وصف أو احفظ مسودة في مشروع.")} />
-    <div className="toolbar card-actions">
+    <div className="creative-heading"><PageHeading title={kind === "Video" ? t("Video Studio", "استوديو الفيديو") : t("Image Studio", "استوديو الصور")}
+      description={t("Compose a scene and save it to a project.", "صمّم مشهدك واحفظه في مشروع.")} />
+    <div className="card-actions">
       <Link className={`button ${draftView ? "secondary" : "primary"}`} href={href(locale, route, {
         ...(projectId ? { project: projectId } : {}), view: "generate",
       })} aria-current={!draftView ? "page" : undefined}>{t("Generate", "توليد")}</Link>
       <Link className={`button ${draftView ? "primary" : "secondary"}`} href={href(locale, route, { ...params, view: "draft" })}
         aria-current={draftView ? "page" : undefined}>{t("Drafts", "المسودات")}</Link>
     </div>
+    </div>
     {draftView ? <StudioDraft key={JSON.stringify([kind, projectId, draftId, requestedModel])}
       kind={kind} locale={locale} projectId={projectId} draftId={draftId} requestedModel={requestedModel} />
-      : <Generation locale={locale} studio={kind} />}
+      : <Generation locale={locale} studio={kind}>
+          <StudioDraft key={JSON.stringify([kind, projectId, requestedModel])} kind={kind} locale={locale}
+            projectId={projectId} draftId={null} requestedModel={requestedModel} preview />
+        </Generation>}
   </>;
 }
 
-function StudioDraft({ locale, kind, projectId, draftId, requestedModel }: {
-  locale: Locale; kind: Kind; projectId: string; draftId: string | null; requestedModel: string | null;
+function StudioDraft({ locale, kind, projectId, draftId, requestedModel, preview }: {
+  locale: Locale; kind: Kind; projectId: string; preview?: boolean; draftId: string | null; requestedModel: string | null;
 }) {
   const [localProjects] = useProjects();
   const cloud = useCloudWorkspace();
@@ -99,72 +101,36 @@ function StudioDraft({ locale, kind, projectId, draftId, requestedModel }: {
   const local = localProjects.find((item) => item.id === projectId);
   const draft = (remote ?? local)?.drafts.find((item) => item.id === draftId && item.kind === kind);
   if (draftId && cloud.loading && !local) return <p role="status">{pick(locale, "Loading draft…", "بنحمّل المسودة…")}</p>;
-  return <StudioForm key={draft?.id} locale={locale} kind={kind} initial={draft} initialProject={projectId}
+  return <StudioForm key={draft?.id} locale={locale} kind={kind} preview={preview} initial={draft} initialProject={projectId}
     requestedModel={requestedModel} missing={Boolean(draftId && !draft)} cloud={cloud} />;
 }
 
-function StudioForm({ locale, kind, initial, initialProject, requestedModel, missing, cloud }: {
+function StudioForm({ locale, kind, initial, initialProject, requestedModel, missing, cloud, preview }: {
   locale: Locale;
   kind: Kind;
+  preview?: boolean;
   initial?: Draft;
   initialProject: string;
   requestedModel: string | null;
   missing: boolean;
   cloud: ReturnType<typeof useCloudWorkspace>;
 }) {
-  const promptRef = useRef<HTMLTextAreaElement>(null);
-  const brand = useBrandKit();
   const [localProjects, setProjects] = useProjects();
   const projects = cloud.data?.projects.filter((item) => !item.archived) ?? localProjects;
   const [saving, setSaving] = useState(false);
   const [generationDraft, setGenerationDraft] = useState<{ prompt: string; ratio: string; projectId: string }>();
-  const models = availableModels.filter((model) => model.kind === kind);
   const [summary, setSummary] = useState<Draft | undefined>(initial);
   const [projectId, setProjectId] = useState(initialProject);
   const [savedId, setSavedId] = useState(initial ? { project: initialProject, draft: initial.id } : undefined);
   const [feedback, setFeedback] = useState("");
-  const video = kind === "Video";
   const t = (en: string, ar: string) => pick(locale, en, ar);
-  const integratedLabel = video ? "Wan 2.2" : "FLUX.1 Schnell";
-  const names = [...new Set([...models.map(({ name }) => name), integratedLabel, ...(initial ? [initial.model] : [])])];
-  const creditCost = (name: string) => {
-    const entry = availableModels.find((model) => model.name === name);
-    return entry ? modelCredits[entry.key as keyof typeof modelCredits] : undefined;
-  };
-  const preferred = initial?.model ?? requestedModel;
-  const defaultModel = preferred && names.includes(preferred) ? preferred : names[0];
-
-  function review(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const data = new FormData(form);
-    const prompt = String(data.get("prompt") ?? "").trim();
-    const promptField = form.elements.namedItem("prompt") as HTMLTextAreaElement;
-    if (!prompt) {
-      promptField.setCustomValidity(t("Enter a prompt.", "أدخل وصفًا."));
-      promptField.reportValidity();
-      return;
-    }
-    const file = data.get("reference");
-    setSummary({
-      id: summary?.id ?? crypto.randomUUID(),
-      kind,
-      model: String(data.get("model")),
-      prompt,
-      ratio: String(data.get("ratio")),
-      seconds: video ? String(data.get("seconds")) : undefined,
-      reference: file instanceof File && file.name ? file.name : initial?.reference,
-    });
-    setFeedback("");
-  }
-
   async function save() {
     if (!summary || saving || !projects.some((project) => project.id === projectId)) return;
     const draft = { ...summary, id: savedId?.project === projectId ? savedId.draft : crypto.randomUUID() };
     if (cloud.data) {
       setSaving(true);
       try {
-        await changeWorkspace({ ...draft, action: "save-draft", projectId, draftId: draft.id });
+        await changeWorkspace({ kind: draft.kind, model: draft.model, prompt: draft.prompt, ratio: draft.ratio, seconds: draft.seconds, reference: draft.reference, action: "save-draft", projectId, draftId: draft.id });
         setSavedId({ project: projectId, draft: draft.id });
         setFeedback(t("Draft saved to project.", "تم حفظ المسودة في المشروع."));
       } catch { setFeedback(t("Draft could not be saved.", "تعذّر حفظ المسودة.")); }
@@ -183,42 +149,21 @@ function StudioForm({ locale, kind, initial, initialProject, requestedModel, mis
 
   return (
     <>
-      <p className="notice">{cloud.data
-        ? t("Drafts are saved to your account workspace.", "المسودات بتتحفظ في مساحة حسابك.")
-        : t("Drafts are saved on this browser.", "المسودات بتتحفظ على المتصفح ده.")}</p>
       {cloud.error && !reviewOnly && <p role="alert">{t("Could not load your cloud workspace.", "تعذّر تحميل مساحة العمل السحابية.")}</p>}
       {missing && <p className="notice" role="status">{t("This draft is unavailable in this browser.", "هذه المسودة غير متاحة في هذا المتصفح.")}</p>}
-      <div className="studio-grid">
-        <form className="panel form-stack" onSubmit={review} onChange={() => { setSummary(undefined); setFeedback(""); }}>
-          <label>{t("Model", "النموذج")}<select name="model" defaultValue={defaultModel}>{names.map((name) => { const cost = creditCost(name); return <option key={name} value={name}>{name}{cost ? ` · ${cost} ${t("credits", "رصيد")}` : ""}</option>; })}</select></label>
-          <label>{t("Prompt", "الوصف")}<textarea ref={promptRef} name="prompt" required maxLength={4000} rows={6} defaultValue={initial?.prompt}
-            onInput={(event) => event.currentTarget.setCustomValidity("")}
-            placeholder={t("Describe the subject, lighting, style and composition…", "صِف الموضوع والإضاءة والأسلوب والتكوين…")} /></label>
-          {isBrandKitReady(brand.kit) && <button className="field-action" type="button" onClick={() => {
-            const field = promptRef.current;
-            if (!field) return;
-            const addition = brandPrompt(brand.kit, locale);
-            field.value = [field.value.trim(), addition].filter(Boolean).join(". ");
-            field.dispatchEvent(new Event("input", { bubbles: true }));
-            field.focus();
-          }}>{t(`Add ${brand.kit.name} brand prompt`, `أضف برومبت ${brand.kit.name}`)}</button>}
-          <div className="form-row">
-            <label>{t("Aspect ratio", "نسبة الأبعاد")}<select name="ratio" defaultValue={initial?.ratio ?? (video ? "16:9" : "1:1")}>
-              {["1:1", "16:9", "9:16", "4:5"].map((ratio) => <option key={ratio} value={ratio}>{ratio}</option>)}</select></label>
-            {video && <label>{t("Duration", "المدة")}<select name="seconds" defaultValue={initial?.seconds ?? "5"}>{["5", "10"].map((seconds) => <option key={seconds} value={seconds}>{seconds} {t("seconds", "ثوانٍ")}</option>)}</select></label>}
-          </div>
-          <label>{t("Reference filename", "اسم الملف المرجعي")}<input type="file" name="reference" accept="image/*" /><small>{t("Only the filename is saved.", "يُحفظ اسم الملف فقط.")}</small></label>
-          <button className="button primary" type="submit"><FileText size={16} />{t("Review draft", "راجع المسودة")}</button>
-        </form>
-        <section className={`canvas ${summary ? "canvas-filled" : ""}`} aria-live="polite" aria-atomic="false">
-          {summary ? <>
+      <CreativeStudio locale={locale} kind={kind} initial={initial} requestedModel={requestedModel}
+        onEdit={() => { setSummary(undefined); setFeedback(""); setGenerationDraft(undefined); }}
+        onReview={draft => { setSummary(draft); setFeedback(""); }}>
+        {summary && <section className="creative-review">
             <h2>{t("Draft review", "مراجعة المسودة")}</h2>
             <p>{[summary.model, summary.ratio, summary.seconds && `${summary.seconds} ${t("sec", "ث")}`, summary.reference].filter(Boolean).join(" · ")}</p>
             <p className="prompt-output" dir="auto">{summary.prompt}</p>
-            {summary.prompt.length <= 1800 && <button className="button secondary" type="button"
+            {!preview && summary.prompt.length <= 1800 && <button className="button secondary" type="button"
               onClick={() => setGenerationDraft({ prompt: summary.prompt, ratio: summary.ratio, projectId })}>
               {t("Use prompt in generator", "استخدم الوصف في التوليد")}
             </button>}
+            <small>{cloud.data ? t("Account draft · advanced controls stay in this session.", "مسودة الحساب · الإعدادات المتقدمة لهذه الجلسة فقط.")
+              : t("Drafts are saved on this browser.", "المسودات تُحفظ في هذا المتصفح.")}</small>
             {projects.length ? <div className="form-stack">
               <label>{t("Project", "المشروع")}<select value={projectId} onChange={(event) => { setProjectId(event.target.value); setFeedback(""); }}>
                 <option value="">{t("Select a project", "اختر مشروعًا")}</option>
@@ -227,12 +172,11 @@ function StudioForm({ locale, kind, initial, initialProject, requestedModel, mis
               <button type="button" className="button secondary" disabled={saving || cloud.loading || cloud.error || !projects.some((project) => project.id === projectId)} onClick={() => void save()}>{t("Save draft", "احفظ المسودة")}</button>
             </div> : <Link className="button secondary" href={href(locale, "projects")}>{t("Create a project first", "أنشئ مشروعًا أولًا")}</Link>}
             {feedback && <p role="status">{feedback}</p>}
-          </> : <div><span className="canvas-icon">{video ? <Clapperboard /> : <Sparkles />}</span><h2>{t("Draft preview", "معاينة المسودة")}</h2><p>{t("Review your settings here before saving them.", "راجع إعداداتك هنا قبل حفظها.")}</p></div>}
-        </section>
-      </div>
+        </section>}
+      </CreativeStudio>
       {generationDraft && <section className="section">
         <h2>{t("Generate from draft", "ولّد من المسودة")}</h2>
-        <Generation locale={locale} studio={kind} draft={generationDraft} />
+        <Generation locale={locale} studio={kind} draft={generationDraft}><></></Generation>
       </section>}
     </>
   );

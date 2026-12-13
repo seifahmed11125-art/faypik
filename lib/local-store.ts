@@ -56,6 +56,9 @@ export type Draft = {
   ratio: string;
   seconds?: string;
   reference?: string;
+  seed?: string;
+  negative?: string;
+  count?: number;
 };
 
 export type Project = { id: string; name: string; drafts: Draft[] };
@@ -66,6 +69,9 @@ export function isDraft(value: unknown): value is Draft {
   return typeof item.id === "string" && (item.kind === "Image" || item.kind === "Video")
     && typeof item.model === "string" && typeof item.prompt === "string" && typeof item.ratio === "string"
     && (item.seconds === undefined || typeof item.seconds === "string")
+    && (item.seed === undefined || typeof item.seed === "string")
+    && (item.negative === undefined || typeof item.negative === "string")
+    && (item.count === undefined || item.count === 1 || item.count === 3)
     && (item.reference === undefined || typeof item.reference === "string");
 }
 
