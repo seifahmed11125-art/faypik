@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowRight, Check, Clapperboard, Code2, Globe2, Layers3, ScanLine, ShieldCheck, Sparkles, Wallet, WandSparkles } from "lucide-react";
 import { availableModels, catalogueModels } from "../lib/models";
 import { CreativeGallery } from "./creative-gallery";
+import { CompareSlider } from "./compare-slider";
 import { plans } from "../lib/pricing";
 import { href, home, pick, type Locale } from "../lib/routes";
 
@@ -167,6 +168,17 @@ export function Landing({ locale }: { locale: Locale }) {
               <small>{ready ? t("Available", "متاح") : t("Planned", "مخطط")}</small>
             </li>)}
           </ul>
+        </section>
+
+        <section className="landing-section">
+          <div className="landing-heading">
+            <h2>{t("See the edit, not a promise", "شوف التعديل، مش وعد")}</h2>
+            <p>{t("Drag the handle to compare a rebuild against a degraded copy. This illustrates the interaction; it is not a model benchmark.", "اسحب المقبض لمقارنة إعادة البناء بنسخة منخفضة الجودة. ده توضيح للتفاعل، مش قياس للنموذج.")}</p>
+          </div>
+          <CompareSlider src="/art/concept-5.webp"
+            before={t("Degraded", "منخفضة")} after={t("Rebuilt", "معاد بناؤه")}
+            caption={t("Illustration of the upscaling interaction using the project's concept artwork.", "توضيح لتفاعل رفع الدقة باستخدام أعمال المشروع الأصلية.")}
+            locale={locale} />
         </section>
 
         <section className="landing-section" id="pricing">

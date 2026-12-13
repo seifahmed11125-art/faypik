@@ -3,7 +3,7 @@
 import { Box, Clapperboard, FileText, Search, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { href, pick, type Locale } from "../lib/routes";
 import { allModels, availableModels, statusLabel, type ModelEntry } from "../lib/models";
 import { useProjects, type Draft } from "../lib/local-store";
@@ -109,6 +109,8 @@ function StudioForm({ locale, kind, initial, initialProject, requestedModel, mis
   missing: boolean;
   cloud: ReturnType<typeof useCloudWorkspace>;
 }) {
+  const promptRef = useRef<HTMLTextAreaElement>(null);
+  const brand = useBrandKit();
   const [localProjects, setProjects] = useProjects();
   const projects = cloud.data?.projects.filter((item) => !item.archived) ?? localProjects;
   const [saving, setSaving] = useState(false);
@@ -122,6 +124,10 @@ function StudioForm({ locale, kind, initial, initialProject, requestedModel, mis
   const t = (en: string, ar: string) => pick(locale, en, ar);
   const integratedLabel = video ? "Wan 2.2" : "FLUX.1 Schnell";
   const names = [...new Set([...models.map(({ name }) => name), integratedLabel, ...(initial ? [initial.model] : [])])];
+  const creditCost = (name: string) => {
+    const entry = availableModels.find((model) => model.name === name);
+    return entry ? modelCredits[entry.key as keyof typeof modelCredits] : undefined;
+  };
   const preferred = initial?.model ?? requestedModel;
   const defaultModel = preferred && names.includes(preferred) ? preferred : names[0];
 
@@ -181,10 +187,18 @@ function StudioForm({ locale, kind, initial, initialProject, requestedModel, mis
       {missing && <p className="notice" role="status">{t("This draft is unavailable in this browser.", "هذه المسودة غير متاحة في هذا المتصفح.")}</p>}
       <div className="studio-grid">
         <form className="panel form-stack" onSubmit={review} onChange={() => { setSummary(undefined); setFeedback(""); }}>
-          <label>{t("Model", "النموذج")}<select name="model" defaultValue={defaultModel}>{names.map((name) => <option key={name}>{name}</option>)}</select></label>
-          <label>{t("Prompt", "الوصف")}<textarea name="prompt" required maxLength={4000} rows={6} defaultValue={initial?.prompt}
+          <label>{t("Model", "النموذج")}<select name="model" defaultValue={defaultModel}>{names.map((name) => { const cost = creditCost(name); return <option key={name} value={name}>{name}{cost ? ` · ${cost} ${t("credits", "رصيد")}` : ""}</option>; })}</select></label>
+          <label>{t("Prompt", "الوصف")}<textarea ref={promptRef} name="prompt" required maxLength={4000} rows={6} defaultValue={initial?.prompt}
             onInput={(event) => event.currentTarget.setCustomValidity("")}
             placeholder={t("Describe the subject, lighting, style and composition…", "صِف الموضوع والإضاءة والأسلوب والتكوين…")} /></label>
+          {isBrandKitReady(brand.kit) && <button className="field-action" type="button" onClick={() => {
+            const field = promptRef.current;
+            if (!field) return;
+            const addition = brandPrompt(brand.kit, locale);
+            field.value = [field.value.trim(), addition].filter(Boolean).join(". ");
+            field.dispatchEvent(new Event("input", { bubbles: true }));
+            field.focus();
+          }}>{t(`Add ${brand.kit.name} brand prompt`, `أضف برومبت ${brand.kit.name}`)}</button>}
           <div className="form-row">
             <label>{t("Aspect ratio", "نسبة الأبعاد")}<select name="ratio" defaultValue={initial?.ratio ?? (video ? "16:9" : "1:1")}>
               {["1:1", "16:9", "9:16", "4:5"].map((ratio) => <option key={ratio} value={ratio}>{ratio}</option>)}</select></label>
