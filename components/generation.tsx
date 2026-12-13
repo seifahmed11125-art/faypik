@@ -26,6 +26,17 @@ const errors: Record<string, readonly [string, string]> = {
   mfa_required: ["Complete verification on the Account page.", "كمّل التحقق من صفحة الحساب."],
   workspace_paused: ["Generation is paused for this workspace.", "التوليد متوقف لمساحة العمل دي."],
   invalid_request: ["Check the required fields and try again.", "راجع الحقول المطلوبة وجرّب تاني."],
+  rate_limited: ["Too many attempts. Wait a moment and try again.", "محاولات كثيرة. استنى شوية وجرّب تاني."],
+  origin_rejected: ["The request was blocked by a security check. Reload and try again.", "الطلب اتمنع لسبب أمني. حدّث الصفحة وجرّب تاني."],
+  reference_consent_required: ["Confirm the reference-image consent before requesting a quote.", "أكّد الموافقة على الصورة المرجعية قبل طلب العرض."],
+  project_not_found: ["This project is unavailable. Refresh the page.", "المشروع ده غير متاح. حدّث الصفحة."],
+  project_archived: ["This project is archived. Restore it from Projects first.", "المشروع مؤرشف. استرجعه من المشاريع الأول."],
+  draft_limit: ["This project has reached its draft limit.", "المشروع وصل لحد المسودات المسموح بيها."],
+  idempotency_conflict: ["This confirmation was already used for another request. Review a new quote.", "التأكيد ده اتستخدم لطلب تاني. راجع عرض تكلفة جديد."],
+  configuration_required: ["This service is not configured for this environment yet.", "الخدمة دي لسه مش متظبطة في البيئة الحالية."],
+  storage_unavailable: ["Private file storage is unavailable right now.", "تخزين الملفات الخاصة غير متاح دلوقتي."],
+  output_not_found: ["This result is no longer available.", "النتيجة دي مبقتش متاحة."],
+  output_unavailable: ["The result cannot be opened right now. Try again shortly.", "النتيجة مش بتفتح دلوقتي. جرّب تاني بعد شوية."],
   unavailable: ["The workspace service is unavailable right now.", "خدمة مساحة العمل غير متاحة دلوقتي."],
 };
 
@@ -266,7 +277,17 @@ function GenerationPanel({ locale, initialModel, invalidConfirmation, studio, ed
           {visibleJobs.length ? <ul className="generation-jobs">
             {visibleJobs.map((job) => {
               const status = stateLabels[job.state];
+              const video = models[job.modelId].kind === "Video";
+              const preview = job.state === "succeeded" && job.hasOutput;
               return <li key={job.id} className="panel generation-job">
+                {preview && <a className="generation-preview" href={`/api/generation/output/${job.id}`}
+                  target="_blank" rel="noreferrer" aria-label={`${t("Open result", "افتح النتيجة")} · ${models[job.modelId].label}`}>
+                  {video
+                    // The signed result URL is short-lived and workspace-scoped, so the browser renders it directly.
+                    ? <video src={`/api/generation/output/${job.id}`} muted playsInline preload="metadata" aria-hidden="true" />
+                    // eslint-disable-next-line @next/next/no-img-element
+                    : <img src={`/api/generation/output/${job.id}`} alt="" width={96} height={96} loading="lazy" />}
+                </a>}
                 <div><strong>{models[job.modelId].label}</strong><p>{t(status[0], status[1])} · {number.format(job.credits)} {t("credits", "رصيد")}</p></div>
                 {job.state === "succeeded" && <div className="card-actions">
                   <a className="button secondary" href={`/api/generation/output/${job.id}`} target="_blank" rel="noreferrer">

@@ -90,7 +90,8 @@ function Plan({ locale, plan }: { locale: Locale; plan: Tier }) {
 export function Pricing({ locale }: { locale: Locale }) {
   const t = (en: string, ar: string) => pick(locale, en, ar);
   const catalog = useRemote<{ environment: "test" | "live" | null; offers: Offer[] }>("/api/billing?catalogue=1");
-  const [currency, setCurrency] = useState<"EGP" | "USD">("EGP");
+  // USD is the base price. EGP is an independent regional target, not an FX conversion.
+  const [currency, setCurrency] = useState<"EGP" | "USD">("USD");
   const options = catalog.data?.offers.filter((offer) => offer.currency === currency) ?? [];
   const details = {
     free: t("Browse visual assets and prepare creative drafts.", "تصفّح الأصول البصرية وجهّز المسودات."),
@@ -103,7 +104,7 @@ export function Pricing({ locale }: { locale: Locale }) {
     {(!catalog.data?.environment && !catalog.loading) && <p className="notice">{t("Paid checkout is currently closed.", "الدفع للباقات المدفوعة مغلق حاليًا.")}</p>}
     <Feedback locale={locale} error={catalog.issue} loading={catalog.loading} />
     <div className="filters" aria-label={t("Currency", "العملة")}>
-      {(["EGP", "USD"] as const).map((code) => <button key={code} type="button" aria-pressed={currency === code} onClick={() => setCurrency(code)}>{code}</button>)}
+      {(["USD", "EGP"] as const).map((code) => <button key={code} type="button" aria-pressed={currency === code} onClick={() => setCurrency(code)}>{code}</button>)}
     </div>
     <div className="card-grid pricing-grid">
       {tiers.map((plan) => {
@@ -318,7 +319,7 @@ export function Billing({ locale }: { locale: Locale }) {
           <label>{t("Last name", "اسم العائلة")}<input name="lastName" autoComplete="family-name" maxLength={60} required /></label>
         </div>
         <label>{t("Phone with country code", "رقم الهاتف بمفتاح الدولة")}<input name="phone" type="tel" placeholder="+201…" autoComplete="tel" required /></label>
-        <label>{t("Two-letter billing country", "رمز بلد الفوترة بحرفين")}<input name="country" maxLength={2} defaultValue={offer.currency === "EGP" ? "EG" : undefined} autoComplete="country" required /></label>
+        <label>{t("Two-letter billing country", "رمز بلد الفوترة بحرفين")}<input name="country" maxLength={2} defaultValue={offer.currency === "EGP" ? "EG" : "US"} autoComplete="country" required /></label>
         <label className="check-label"><input type="checkbox" name="consent" value={billingTermsVersion} required />
           <span>{t("I accept the", "أوافق على")} <Link className="inline-link" href={href(locale, "terms")}>{t("Terms", "الشروط")}</Link> {t("and", "و")} <Link className="inline-link" href={href(locale, "refunds")}>{t("Refund Policy", "سياسة الاسترداد")}</Link>.</span>
         </label>

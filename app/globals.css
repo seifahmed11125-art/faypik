@@ -193,6 +193,9 @@ label textarea { resize: vertical; }
 .generation-balance strong { color: var(--violet); }
 .generation-jobs { display: grid; gap: 9px; list-style: none; margin: 0; padding: 0; }
 .generation-job { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+.generation-job > div { min-width: 0; }
+.generation-preview { display: block; width: 96px; height: 96px; flex: none; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: #0b0d14; }
+.generation-preview img, .generation-preview video { display: block; width: 100%; height: 100%; object-fit: cover; }
 .studio-fields { border: 0; padding: 0; margin: 0; min-width: 0; }
 
 .footer { flex-wrap: wrap; gap: 14px; }

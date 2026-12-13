@@ -9,6 +9,8 @@ import {
 } from "lucide-react";
 import { groups, href, label, pick, type Locale, type Route } from "../lib/routes";
 
+const reviewOnly = process.env.NEXT_PUBLIC_FAYPIK_REVIEW_ONLY === "true";
+
 export const icons = {
   explore: Compass, library: Images, saved: Heart, image: Sparkles, video: Video, tools: WandSparkles,
   account: UserRound, billing: CreditCard, files: FileLock2, admin: Shield,
@@ -28,7 +30,7 @@ export function Shell({ locale, route, children }: { locale: Locale; route: Rout
       </Link>
       <div className="workspace-mark"><span><PanelsTopLeft size={17} /></span><div>
         <strong>{t("Personal workspace", "مساحة عمل شخصية")}</strong>
-        <small>{t("Local preview", "معاينة محلية")}</small>
+        <small>{reviewOnly ? t("Preview build", "نسخة معاينة") : t("Creative workspace", "مساحة عمل إبداعية")}</small>
       </div></div>
       <nav aria-label={t("Workspace", "مساحة العمل")}>
         {groups.map((group) => (

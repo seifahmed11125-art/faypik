@@ -28,6 +28,7 @@ export type State = "reserved" | "submitting" | "queued" | "running" | "succeede
 export type ProjectSummary = { id: string; name: string };
 export type JobSummary = {
   id: string; state: State; modelId: ModelId; projectId: string; credits: number; createdAt: string;
+  hasOutput: boolean;
 };
 export type QuoteSummary = { id: string; credits: number; expiresAt: string };
 export type WorkspaceSummary = {

@@ -44,7 +44,8 @@ export async function createProject(scope: Scope, value: unknown) {
 
 export async function jobList(scope: Scope, mode: Mode) {
   return database()<JobSummary[]>`
-    select j.id, j.state, q.model_id as "modelId", q.project_id as "projectId", q.credits, j.created_at as "createdAt"
+    select j.id, j.state, q.model_id as "modelId", q.project_id as "projectId", q.credits, j.created_at as "createdAt",
+      (j.output_key is not null) as "hasOutput"
     from private.generation_jobs j join private.generation_quotes q on q.id = j.quote_id
     where j.workspace_id = ${scope.workspaceId} and j.mode = ${mode} order by j.created_at desc limit 30
   `;
