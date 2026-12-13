@@ -1,5 +1,7 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
+import { works } from "../lib/art-directions";
 import Image from "next/image";
 import Link from "next/link";
 import { Aperture, Camera, Check, Clapperboard, Grid3X3, History, ImagePlus, Layers, Palette, Scan, Sparkles, Sun, X } from "lucide-react";
@@ -35,11 +37,16 @@ export function CreativeStudio({ locale, kind, initial, requestedModel, onEdit, 
   const preferred = initial?.model ?? requestedModel;
   const first = available.find(id => id === preferred || models[id].label === preferred) ?? available[0];
   const initialRatios: readonly string[] = models[first].ratios;
+  const query = useSearchParams();
+  const artwork = !initial && works.find(work => String(work.id) === query.get("art") && work.video === video);
+  const ratioHint = initial?.ratio ?? query.get("ratio") ?? "";
+  const countHint = !initial && advancedCapabilities[first].seed && query.get("count") === "3" ? 3 : 1;
   const [settings, setSettings] = useState<Settings>({
     model: first,
-    ratio: initial && initialRatios.includes(initial.ratio) ? initial.ratio : initialRatios[0], prompt: initial?.prompt ?? "",
+    ratio: initialRatios.includes(ratioHint) ? ratioHint : initialRatios[0],
+    prompt: initial?.prompt ?? (artwork ? t(...artwork.prompt) : ""),
     seconds: initial?.seconds ?? "5", reference: initial?.reference,
-    seed: initial?.seed ?? "", negative: initial?.negative ?? "", count: initial?.count ?? 1,
+    seed: initial?.seed ?? "", negative: initial?.negative ?? "", count: initial?.count ?? countHint,
   });
   const { model, prompt, ratio, seconds, reference, seed, negative, count } = settings;
   const engine = models[model];

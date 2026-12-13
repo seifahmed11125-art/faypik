@@ -79,6 +79,12 @@ Lighthouse (indexing on): mobile 100/100/100/100 (LCP 1.52s, CLS 0) · desktop 1
 
 ---
 
+### Deferred Studio issues
+
+- Video duration pricing. Verify 5s and 10s estimates against the actual quote rules.
+- Reference image persistence. Only the filename survives saving. Reopening a draft requires selecting the file again.
+- Advanced settings transfer into live generation. Verify and wire seed, negative prompt and output count through the draft handoff before activation.
+
 ## 5) Key files
 
 `app/[locale]/[[...slug]]/page.tsx` (landing + routes) · `components/landing.tsx` · `components/studio-preview.tsx` · `components/generation.tsx` · `lib/pricing.ts` · `lib/models.ts` · `lib/brand-kit.ts` · `lib/campaign.ts` · `lib/server/jobs.ts` · `lib/server/provider.ts` · `supabase/migrations/*` · `scripts/test-migrations.ts` · `MILESTONE_4_FILUMA.md` · `COMPETITORS.md` · `PRICING_PLAN.md`

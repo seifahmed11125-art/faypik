@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Sparkles } from "lucide-react";
+import Image from "next/image";
+import { advancedCapabilities, isModel, models, type ModelId } from "../lib/generation";
+import { ArrowUpRight, Sparkles } from "lucide-react";
 import { budgetSplit, intents, qualities, recommend, type Intent, type Quality } from "../lib/selector";
 import { href, pick, type Locale } from "../lib/routes";
 
@@ -14,9 +16,10 @@ export function SmartModelSelector({ locale }: { locale: Locale }) {
   const t = (en: string, ar: string) => pick(locale, en, ar);
   const [intent, setIntent] = useState<Intent>("concept");
   const [quality, setQuality] = useState<Quality>("balanced");
-  const [budget, setBudget] = useState(1900);
+  const [budget, setBudget] = useState("1900");
   const result = recommend(intent, quality);
-  const split = budgetSplit(budget);
+  const credits = Math.min(100000, Math.max(0, Number(budget) || 0));
+  const split = budgetSplit(credits);
 
   const intentLabels: Record<Intent, [string, string]> = {
     concept: ["Concept image", "صورة تصور"],
@@ -34,11 +37,12 @@ export function SmartModelSelector({ locale }: { locale: Locale }) {
 
   return (
     <section className="smart-selector" aria-labelledby="smart-selector-title">
+      <div className="match-input">
       <div className="smart-selector-head">
         <span className="tool-icon"><Sparkles size={20} /></span>
         <div>
           <h2 id="smart-selector-title">{t("Smart model selector", "اختيار الموديل الذكي")}</h2>
-          <p>{t("Tell us the job and the quality you need. We pick the cheapest connected model, and name the better one that is not connected yet.", "قولنا المهمة والجودة المطلوبة. نختار أرخص موديل متصل، ونسمّي الأفضل غير المتصل.")}</p>
+          <p>{t("Choose a task and compare your budget across models.", "اختر مهمة وقارن ما تتيحه ميزانيتك عبر النماذج.")}</p>
         </div>
       </div>
       <div className="smart-selector-controls">
@@ -53,32 +57,44 @@ export function SmartModelSelector({ locale }: { locale: Locale }) {
           </select>
         </label>
         <label>{t("Credits to plan with", "عدد الأرصدة للتخطيط")}
-          <input type="number" min={100} max={100000} step={100} value={budget}
-            onChange={(event) => setBudget(Math.max(100, Math.min(100000, Number(event.target.value) || 0)))} />
+          <input type="number" min={0} max={100000} step={1} value={budget}
+            onChange={e => setBudget(e.target.value)} onBlur={() => setBudget(String(Math.floor(credits)))} />
         </label>
       </div>
-      <div className="smart-selector-result" aria-live="polite">
-        <article>
-          <small>{t("Best connected model", "أفضل موديل متصل")}</small>
-          <h3>{result.best.name}</h3>
-          <p>{result.best.credits} {t("credits per run", "رصيد للتشغيل")} · {t(...result.best.note)}</p>
-          <Link className="button secondary" href={intent === "motion" ? href(locale, "video", { model: result.best.name, view: "draft" }) : href(locale, "image", { model: result.best.name, view: "draft" })}>
-            {t("Use this model", "استخدم الموديل ده")}
-          </Link>
-        </article>
-        {result.upgrade && <article data-planned="true">
-          <small>{t("Better model · not connected", "موديل أفضل · غير متصل")}</small>
-          <h3>{result.upgrade.name}</h3>
-          <p>≈ {result.upgrade.credits} {t("credits per run", "رصيد للتشغيل")} · {t(...result.upgrade.note)}</p>
-          <button className="button secondary" type="button" disabled>{t("Unavailable until verified", "غير متاح حتى التحقق")}</button>
-        </article>}
-        <article className="smart-budget">
-          <small>{t(`What ${budget.toLocaleString("en-US")} credits buy`, `الـ ${budget.toLocaleString("en-US")} رصيد بيجيبوا إيه`)}</small>
-          <h3>{split.images.toLocaleString("en-US")} {t("images", "صورة")}</h3>
-          <p>{t("or", "أو")} {split.clips} {t("× 5s clips on the connected models", "× مقطع ٥ ثوانٍ على الموديلات المتصلة")}</p>
-        </article>
+      <p className="smart-selector-note">{t("For comparison", "للمقارنة")} · {split.images} {t("Schnell images or", "صورة Schnell أو")} {split.clips} {t("Wan clips", "مقطع Wan")}</p>
       </div>
-      <p className="smart-selector-note">{t(...result.explanation)}</p>
+      <div className="match-result" aria-live="polite">
+        <Image src="/art/hero-monolith.avif" alt="" fill loading="eager" sizes="(max-width:980px) 93vw, 46vw" />
+        <small>{t(...qualityLabels[quality])} · {t("Illustrative artwork","صورة توضيحية")}</small>
+        <h3>{result.best.name}</h3>
+        <p>{result.best.credits} {t("credits per run","رصيد للتشغيل")} · {Math.floor(credits / result.best.credits).toLocaleString(locale)} {t("runs within budget","تشغيل ضمن الميزانية")}</p>
+        {isModel(result.best.key) && <StudioLink key={result.best.key} id={result.best.key} locale={locale} recommended />}
+      </div>
+      {result.upgrade && <div className="planned-match">
+        <small>{t("Planned alternative", "بديل مخطط")}</small>
+        <h3>{result.upgrade.name}</h3>
+        <p>≈ {result.upgrade.credits} {t("credits per run · provisional", "رصيد للتشغيل · تقديري")}</p>
+        <button className="button secondary" type="button" disabled>{t("Unavailable until verified", "غير متاح حتى التحقق")}</button>
+      </div>}
     </section>
   );
+}
+
+export function StudioLink({ id, locale, recommended = false }: { id: ModelId; locale: Locale; recommended?: boolean }) {
+  const t = (en:string, ar:string) => pick(locale,en,ar);
+  const model = models[id];
+  const [ratio, setRatio] = useState<string>(model.ratios[0]);
+  const [count, setCount] = useState("1");
+  return <div className="engine-launch">
+    <label>{t("Ratio","الأبعاد")}<select dir="ltr" value={ratio} onChange={e => setRatio(e.target.value)}>
+      {model.ratios.map(r => <option key={r}>{r}</option>)}
+    </select></label>
+    {advancedCapabilities[id].seed && <label>{t("Outputs","المخرجات")}<select value={count} onChange={e => setCount(e.target.value)}>
+      <option>1</option><option>3</option>
+    </select></label>}
+    <Link className={recommended ? "button primary" : "button secondary"}
+      href={href(locale, model.kind === "Video" ? "video" : "image", { model:model.label, view:"draft", ratio, count })}>
+      {recommended ? t("Use this model","استخدم النموذج") : t("Open in studio","افتح في الاستوديو")}<ArrowUpRight size={15} />
+    </Link>
+  </div>;
 }
