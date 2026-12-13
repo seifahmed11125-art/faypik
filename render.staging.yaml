@@ -1,7 +1,7 @@
 services:
   - type: web
-    name: faypik-staging
-    repo: https://github.com/seifahmed11125-art/faypik
+    name: filuma-staging
+    repo: https://github.com/seifahmed11125-art/filuma
     branch: main
     runtime: node
     plan: free

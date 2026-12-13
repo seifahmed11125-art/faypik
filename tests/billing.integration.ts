@@ -8,8 +8,8 @@ import { imageMime } from "../lib/server/files";
 import { payment, verifyTransaction, type Payment, type ProviderSubscription } from "../lib/server/paymob";
 
 const url = new URL(process.env.FAYPIK_DATABASE_URL ?? "about:blank");
-assert.ok(["localhost","127.0.0.1"].includes(url.hostname) && url.pathname.startsWith("/faypik_billing_test"),
-  "Use a fresh, disposable local database named faypik_billing_test.");
+assert.ok(["localhost","127.0.0.1"].includes(url.hostname) && url.pathname.startsWith("/filuma_billing_test"),
+  "Use a fresh, disposable local database named filuma_billing_test.");
 const db = database();
 
 async function run() {

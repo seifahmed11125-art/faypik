@@ -38,11 +38,16 @@ export async function credit(tx: TransactionSql, workspace: string, mode: "sandb
   `;
 }
 
+/**
+ * One-time welcome grant for the free plan.
+ *
+ * The old monthly grant let a free workspace claim credits every month forever. The grant reference
+ * is now per workspace, and `credit()` deduplicates on it, so repeated calls can never double-grant.
+ */
 export async function freeCredits(workspace: string) {
   const p = await entitlement(workspace);
   if (p.paused || p.id !== "free" || p.monthly_free_credits === 0) return;
-  const month = new Date().toISOString().slice(0, 7);
-  await database().begin((tx) => credit(tx, workspace, "live", p.monthly_free_credits, `free:${month}`));
+  await database().begin((tx) => credit(tx, workspace, "live", p.monthly_free_credits, `welcome:${workspace}`));
 }
 
 export async function enforceGenerationPolicy(tx: TransactionSql, workspace: string) {

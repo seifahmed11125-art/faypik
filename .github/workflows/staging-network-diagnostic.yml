@@ -1,4 +1,4 @@
-name: Faypik staging network diagnostic
+name: Filuma staging network diagnostic
 
 on:
   workflow_dispatch:
@@ -6,7 +6,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: faypik-staging-network-diagnostic
+  group: filuma-staging-network-diagnostic
   cancel-in-progress: false
 
 jobs:

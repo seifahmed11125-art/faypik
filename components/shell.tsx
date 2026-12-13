@@ -25,8 +25,9 @@ export function Shell({ locale, route, children }: { locale: Locale; route: Rout
 
   const menu = (
     <>
-      <Link className="wordmark" href={href(locale, "explore")} onClick={() => drawer.current?.close()}>
-        <Image src="/brand/logo-color.png" alt="faypik" width={126} height={38} style={{width: 126, height: "auto"}} unoptimized />
+      <Link className="wordmark" href={href(locale, "explore")} onClick={() => drawer.current?.close()} aria-label="filuma">
+        <Image className="brand-symbol" src="/brand/icon-color.png" alt="" width={30} height={30} unoptimized />
+        <span className="brand-wordmark">filuma</span>
       </Link>
       <div className="workspace-mark"><span><PanelsTopLeft size={17} /></span><div>
         <strong>{t("Personal workspace", "مساحة عمل شخصية")}</strong>

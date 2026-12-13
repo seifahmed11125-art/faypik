@@ -1,4 +1,4 @@
-# Faypik v0.9 verification report
+# Filuma v0.9 verification report
 
 Verification date December 3, 2026. The live provider, real merchant checkout, public registration and production infrastructure were kept disabled. No charges were authorized or incurred by these checks.
 
@@ -28,7 +28,7 @@ During verification a test initially timed out on a cold dev render. The locator
 | Administration and direct API regression | Passed against the local Supabase services. Verified the view owner and ACL, denied anon, authenticated and service-role requests to the private API, denied direct Auth reads by the runtime, and tested workspace provisioning and cross-account project reads and writes. The admin route returned 404 for a non-staff account, 403 for staff at AAL1 and 200 after real TOTP verification at AAL2. |
 | Staging connectivity | The authenticated read-only MCP handshake passed with TLS verification. Direct DNS resolution failed for the staging PostgreSQL host, so TLS on port 5432 could not be tested from this Cloud environment. |
 
-For the full local security test, apply the five migrations and the runtime SQL to a disposable Supabase stack. Provision an unprivileged LOGIN that inherits `faypik_runtime` and start the app with that connection in `FAYPIK_DATABASE_URL`. Point `FAYPIK_TEST_ADMIN_DATABASE_URL` at the same local database with the fixture operator's credentials. Configure the local Supabase URL and public and service keys on the test runner. Set `FAYPIK_TEST_SUPABASE_SECURITY=true` and `FAYPIK_TEST_URL` to the loopback app origin, then run `npm test -- tests/supabase-security.spec.ts`. This covers the actual runtime login, view grants and direct PostgREST access, as well as non-staff, AAL1 staff and AAL2 staff responses from the admin route.
+For the full local security test, apply the five migrations and the runtime SQL to a disposable Supabase stack. Provision an unprivileged LOGIN that inherits `filuma_runtime` and start the app with that connection in `FAYPIK_DATABASE_URL`. Point `FAYPIK_TEST_ADMIN_DATABASE_URL` at the same local database with the fixture operator's credentials. Configure the local Supabase URL and public and service keys on the test runner. Set `FAYPIK_TEST_SUPABASE_SECURITY=true` and `FAYPIK_TEST_URL` to the loopback app origin, then run `npm test -- tests/supabase-security.spec.ts`. This covers the actual runtime login, view grants and direct PostgREST access, as well as non-staff, AAL1 staff and AAL2 staff responses from the admin route.
 
 ## Launch tests still open
 

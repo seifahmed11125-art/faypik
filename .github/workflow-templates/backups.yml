@@ -1,10 +1,10 @@
 # Draft workflow. GitHub Actions only discovers workflows in .github/workflows.
-name: Encrypted Faypik recovery snapshot
+name: Encrypted Filuma recovery snapshot
 on:
   workflow_dispatch:
 permissions: {}
 concurrency:
-  group: faypik-backup
+  group: filuma-backup
   cancel-in-progress: false
 jobs:
   backup:
@@ -45,4 +45,4 @@ jobs:
           done
           stamp="$(date -u +%Y%m%dT%H%M%SZ)"
           tar -C "$scratch/recovery" -czf - . | age --recipient "$AGE_RECIPIENT" --output "$scratch/recovery.tar.gz.age"
-          AWS_ACCESS_KEY_ID="$DESTINATION_KEY" AWS_SECRET_ACCESS_KEY="$DESTINATION_SECRET" AWS_DEFAULT_REGION="$DESTINATION_REGION"             aws s3 cp "$scratch/recovery.tar.gz.age" "s3://$DESTINATION_BUCKET/faypik/$stamp.tar.gz.age" --no-progress
+          AWS_ACCESS_KEY_ID="$DESTINATION_KEY" AWS_SECRET_ACCESS_KEY="$DESTINATION_SECRET" AWS_DEFAULT_REGION="$DESTINATION_REGION"             aws s3 cp "$scratch/recovery.tar.gz.age" "s3://$DESTINATION_BUCKET/filuma/$stamp.tar.gz.age" --no-progress

@@ -16,6 +16,6 @@ export async function POST(request: Request) {
       exportedAt: new Date().toISOString(),
       profile: { email: user.email, displayName: user.user_metadata.display_name, createdAt: user.created_at },
       ...data,
-    }, { headers: { "Cache-Control": "no-store", "Content-Disposition": "attachment; filename=faypik-account.json" } });
+    }, { headers: { "Cache-Control": "no-store", "Content-Disposition": "attachment; filename=filuma-account.json" } });
   } catch (error) { return problem(error); }
 }

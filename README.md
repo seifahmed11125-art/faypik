@@ -1,4 +1,4 @@
-# faypik — Creative workspace
+# filuma — Creative workspace
 
 **v0.10 (10 December 2026):** Start with [STATUS_AR.md](STATUS_AR.md) for the current state, the competitive gap and the roadmap. Naming options are in [NAMING.md](NAMING.md), and the USD-first pricing and high-quality model limits are in [PRICING_PLAN.md](PRICING_PLAN.md). This pass adds result previews in generation history, complete error messaging, and a correct content policy for signed output links. `lint`, `typecheck`, `build` and the browser suite pass; review captures are in `docs/review-2026-12-10/`.
 
@@ -53,10 +53,10 @@ Open index.html locally. Visuals are embedded, no network needed. See VISUAL_UPG
 
 
 ## V0.3
-Obsidian / ultraviolet visual refresh; see VISUAL_UPGRADE_V03.md. Historical visual iteration; the current approved brand is faypik. Open index.html locally. No live services.
+Obsidian / ultraviolet visual refresh; see VISUAL_UPGRADE_V03.md. Historical visual iteration; the current approved brand is filuma. Open index.html locally. No live services.
 
 
 V0.4: luminous design pass and featured model shortcuts. See VISUAL_UPGRADE_V04.md.
 
-## v0.5 — faypik
+## v0.5 — filuma
 Approved creative rebrand, self-contained HTML preview, extracted logo assets, brand guide and updated Codex handoff. See BRAND_SYSTEM.md. No legal clearance, live backend or paid integrations.

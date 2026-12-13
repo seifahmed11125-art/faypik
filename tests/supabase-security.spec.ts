@@ -66,16 +66,16 @@ test("private identities stay behind the runtime role and the admin MFA gate", a
     const acl = await operator`select pg_get_userbyid(a.grantee) as grantee, a.privilege_type, a.is_grantable
       from pg_class c cross join lateral aclexplode(c.relacl) a
       where c.oid = 'private.runtime_user_identities'::regclass and a.grantee <> c.relowner`;
-    expect(acl).toEqual([{ grantee: "faypik_runtime", privilege_type: "SELECT", is_grantable: false }]);
+    expect(acl).toEqual([{ grantee: "filuma_runtime", privilege_type: "SELECT", is_grantable: false }]);
     const [role] = await operator`select rolcanlogin, rolsuper, rolcreaterole, rolcreatedb, rolreplication, rolbypassrls,
       exists(select from pg_auth_members where member = r.oid) as inherits_role,
       exists(select from pg_class where relowner = r.oid) as owns_relation
-      from pg_roles r where rolname = 'faypik_runtime'`;
+      from pg_roles r where rolname = 'filuma_runtime'`;
     expect(role).toEqual({
       rolcanlogin: false, rolsuper: false, rolcreaterole: false, rolcreatedb: false, rolreplication: false,
       rolbypassrls: false, inherits_role: false, owns_relation: false,
     });
-    const [connection] = await runtime`select current_user as login, pg_has_role(current_user, 'faypik_runtime', 'USAGE') as inherits_runtime,
+    const [connection] = await runtime`select current_user as login, pg_has_role(current_user, 'filuma_runtime', 'USAGE') as inherits_runtime,
       rolsuper, rolcreaterole, rolcreatedb, rolreplication, rolbypassrls
       from pg_roles where rolname = current_user`;
     expect(connection.login).not.toBe("postgres");

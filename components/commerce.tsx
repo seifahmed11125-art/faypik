@@ -3,13 +3,17 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { billingTermsVersion, money, tiers, type Offer, type Tier } from "../lib/commerce";
+import { billingTermsVersion, money, type Offer, type Tier } from "../lib/commerce";
+import { creditPacks, plans, type PlanId } from "../lib/pricing";
 import { models, type ModelId } from "../lib/generation";
 import { href, pick, type Locale } from "../lib/routes";
 import { PageHeading } from "./shell";
 
 const review = process.env.NEXT_PUBLIC_FAYPIK_REVIEW_ONLY === "true";
-const planNames = { free: ["Free", "مجاني"], pro: ["Pro", "احترافي"], premium: ["Premium", "مميز"] } as const;
+const planNames = plans.reduce((names, item) => {
+  names[item.id] = item.name;
+  return names;
+}, {} as Record<PlanId, readonly [string, string]>);
 const issueLabels: Record<string, readonly [string,string]> = {
   sign_in_required: ["Sign in to open your workspace.", "سجّل الدخول لفتح مساحة العمل."],
   configuration_required: ["This service is awaiting configuration.", "الخدمة في انتظار الإعداد."],
@@ -93,41 +97,55 @@ export function Pricing({ locale }: { locale: Locale }) {
   // USD is the base price. EGP is an independent regional target, not an FX conversion.
   const [currency, setCurrency] = useState<"EGP" | "USD">("USD");
   const options = catalog.data?.offers.filter((offer) => offer.currency === currency) ?? [];
-  const details = {
-    free: t("Browse visual assets and prepare creative drafts.", "تصفّح الأصول البصرية وجهّز المسودات."),
-    pro: t("Higher usage limits for regular creative work.", "حدود استخدام أعلى للعمل الإبداعي المنتظم."),
-    premium: t("Our highest workspace limits for demanding projects.", "أعلى حدود مساحة عمل للمشاريع الكبيرة."),
-  };
+  const amount = (usd: number, egp: number) => money((currency === "USD" ? usd : egp) * 100, currency, locale);
+  const checkoutOpen = Boolean(catalog.data?.environment);
   return <>
-    <PageHeading title={t("Plans & credits", "الباقات والأرصدة")} description={t("Choose a workspace plan and add credits when you need them.", "اختر باقة وأضف أرصدة حسب احتياجك.")} />
+    <PageHeading title={t("Plans & credits", "الباقات والأرصدة")}
+      description={t("One credit is $0.01 of listed value. Every model shows its credit price before it runs, so the bill is never a surprise.", "الرصيد الواحد = ٠٫٠١ دولار من القيمة المعلنة. كل موديل يعرض سعره بالرصيد قبل التشغيل، فالفاتورة مش هتكون مفاجأة.")} />
     {catalog.data?.environment === "test" && <p className="notice">{t("Payment test mode", "وضع اختبار الدفع")}</p>}
-    {(!catalog.data?.environment && !catalog.loading) && <p className="notice">{t("Paid checkout is currently closed.", "الدفع للباقات المدفوعة مغلق حاليًا.")}</p>}
+    {!checkoutOpen && !catalog.loading && <p className="notice">{t("Launch pricing preview. Checkout opens after the merchant account is approved; nothing is charged today.", "معاينة أسعار الإطلاق. الدفع يفتح بعد اعتماد حساب التاجر، ومفيش أي مبلغ بيتحصّل دلوقتي.")}</p>}
     <Feedback locale={locale} error={catalog.issue} loading={catalog.loading} />
     <div className="filters" aria-label={t("Currency", "العملة")}>
       {(["USD", "EGP"] as const).map((code) => <button key={code} type="button" aria-pressed={currency === code} onClick={() => setCurrency(code)}>{code}</button>)}
     </div>
     <div className="card-grid pricing-grid">
-      {tiers.map((plan) => {
-        const offer = options.find((item) => item.plan === plan);
-        return <article className={`panel plan ${plan === "pro" ? "plan-featured" : ""}`} key={plan}>
-          <h2><Plan locale={locale} plan={plan} /></h2>
-          <div className="price"><strong>{plan === "free" ? money(0, currency, locale)
-            : offer ? money(offer.amount, currency, locale) : t("Unavailable", "غير متاح")}</strong>
-            {offer && <small>{t("every", "كل")} {offer.days} {t("days", "يوم")}</small>}</div>
-          <p>{details[plan]}</p>
-          {offer && <p>{offer.credits} {t("credits per billing period", "رصيد لكل فترة فوترة")}</p>}
-          <div className="card-actions">{offer ? <Link className="button primary" href={href(locale, "billing", { offer: offer.id })}>{t("Review subscription", "راجع الاشتراك")}</Link>
-            : plan === "free" && <Link className="button secondary" href={href(locale, "account")}>{t("Open account", "افتح الحساب")}</Link>}</div>
+      {plans.map((plan) => {
+        const offer = options.find((item) => item.plan === plan.id && item.kind === "subscription");
+        const price = plan.id === "free" ? amount(0, 0) : amount(plan.usd, plan.egp);
+        const imageEstimate = Math.floor(plan.credits / 5);
+        const clipEstimate = Math.floor(plan.credits / 50);
+        return <article className={`panel plan ${plan.id === "creator" ? "plan-featured" : ""}`} key={plan.id}>
+          <h2><Plan locale={locale} plan={plan.id} /></h2>
+          <div className="price"><strong>{price}</strong>{plan.usd > 0 && <small>{t("per month", "شهريًا")}</small>}</div>
+          <p>{pick(locale, plan.audience[0], plan.audience[1])}</p>
+          <ul className="plan-points">
+            <li>{plan.id === "free"
+              ? t(`${plan.welcomeCredits} welcome credits, one time`, `${plan.welcomeCredits} رصيد ترحيبي لمرة واحدة`)
+              : t(`${plan.credits.toLocaleString("en-US")} credits every month`, `${plan.credits.toLocaleString("en-US")} رصيد شهريًا`)}</li>
+            {plan.credits > 0 && <li>{t(`≈ ${imageEstimate.toLocaleString("en-US")} images or ${clipEstimate} × 5s clips`, `≈ ${imageEstimate.toLocaleString("en-US")} صورة أو ${clipEstimate} مقطع ٥ ثوانٍ`)}</li>}
+            <li>{t(`${plan.parallel} parallel request${plan.parallel > 1 ? "s" : ""} · ${plan.dailyJobs} requests/day`, `${plan.parallel} طلب متزامن · ${plan.dailyJobs} طلب يوميًا`)}</li>
+            <li>{t(`Up to ${plan.maxImage === "1024" ? "1K" : plan.maxImage === "2048" ? "2K" : "4K"} images`, `حتى ${plan.maxImage === "1024" ? "1K" : plan.maxImage === "2048" ? "2K" : "4K"} للصور`)}{plan.videoAudio ? t(" · video with audio", " · فيديو بصوت") : ""}</li>
+            <li>{plan.commercial ? t("Commercial licence", "ترخيص تجاري") : t("Personal use only", "استخدام شخصي فقط")}{plan.watermark ? t(" · watermark", " · علامة مائية") : ""}{plan.priority ? t(" · priority queue", " · أولوية في الطابور") : ""}</li>
+          </ul>
+          <div className="card-actions">{offer
+            ? <Link className="button primary" href={href(locale, "billing", { offer: offer.id })}>{t("Subscribe", "اشترك")}</Link>
+            : plan.id === "free"
+              ? <Link className="button secondary" href={href(locale, "account")}>{t("Start free", "ابدأ مجانًا")}</Link>
+              : <Link className="button secondary" href={href(locale, "account")}>{t("Request early access", "اطلب وصولًا مبكرًا")}</Link>}</div>
         </article>;
       })}
     </div>
-    {options.some((item) => item.kind === "credits") && <section className="section">
+    <p className="fine-print">{t("Credits never expire while a paid plan is active. Unused subscription credits carry over for one billing period. Model prices are published per generation and re-verified weekly against provider invoices.", "الأرصدة لا تنتهي أثناء سريان باقة مدفوعة، ورصيد الباقات غير المستخدم يُرحّل لفترة فوترة واحدة. أسعار الموديلات معلنة لكل تشغيل وتُراجع أسبوعيًا مقابل فواتير المزود.")}</p>
+    <section className="section">
       <h2>{t("Credit packs", "باقات الرصيد")}</h2>
-      <div className="card-grid">{options.filter((item) => item.kind === "credits").map((offer) => <article className="panel" key={offer.id}>
-        <h2>{offer.name}</h2><p>{offer.credits} {t("credits", "رصيد")} · {money(offer.amount, currency, locale)}</p>
-        <Link className="button secondary" href={href(locale, "billing", { offer: offer.id })}>{t("Review purchase", "راجع الشراء")}</Link>
+      <p>{t("Add credits any time without changing your plan.", "أضف أرصدة في أي وقت بدون تغيير باقتك.")}</p>
+      <div className="card-grid">{creditPacks.map((pack) => <article className="panel" key={pack.credits}>
+        <h2>{pick(locale, pack.name[0], pack.name[1])}</h2>
+        <div className="price"><strong>{amount(pack.usd, pack.egp)}</strong></div>
+        <p>{t(`≈ ${Math.floor(pack.credits / 5).toLocaleString("en-US")} standard images or ${Math.floor(pack.credits / 50)} × 5s clips`, `≈ ${Math.floor(pack.credits / 5).toLocaleString("en-US")} صورة أو ${Math.floor(pack.credits / 50)} مقطع ٥ ثوانٍ`)}</p>
+        <div className="card-actions"><Link className="button secondary" href={href(locale, "account")}>{checkoutOpen ? t("Buy credits", "اشترِ رصيدًا") : t("Available at launch", "متاح عند الإطلاق")}</Link></div>
       </article>)}</div>
-    </section>}
+    </section>
   </>;
 }
 
@@ -241,7 +259,7 @@ function AccountPrivacy({ locale }: { locale: Locale }) {
         if (!response.ok) throw new Error((await response.json()).error);
         const url = URL.createObjectURL(await response.blob());
         const link = document.createElement("a");
-        link.href = url; link.download = "faypik-account.json";
+        link.href = url; link.download = "filuma-account.json";
         link.click();
         window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       })}>{t("Export account data", "نزّل بيانات الحساب")}</button>

@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
-test("hero search, favorites and original storage key survive navigation and reload", async ({ page }) => {
-  await page.addInitScript(() => window.localStorage.setItem("formora-saved", "[9]"));
+test("hero search, favorites and the migrated storage key survive navigation and reload", async ({ page }) => {
+  await page.addInitScript(() => window.localStorage.setItem("faypik-saved", "[9]"));
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Create beyond vision." })).toBeVisible();
   await page.getByRole("searchbox", { name: "Search visual assets" }).fill("architecture");
@@ -26,9 +26,9 @@ test("video model opens a preselected studio with a persistent editable project 
   await expect(page.getByRole("heading", { name: "Editorial campaign" })).toBeVisible();
   await page.getByRole("link", { name: "Model Hub" }).click();
   await page.getByRole("button", { name: "Video", exact: true }).click();
-  await page.getByRole("searchbox", { name: "Search models" }).fill("Veo 3.1");
+  await page.getByRole("searchbox", { name: "Search models" }).fill("Wan 2.2");
   await page.getByRole("link", { name: "Open in studio" }).click();
-  await expect(page.getByRole("combobox", { name: "Model", exact: true })).toHaveValue("Veo 3.1");
+  await expect(page.getByRole("combobox", { name: "Model", exact: true })).toHaveValue("Wan 2.2");
   await page.getByRole("textbox", { name: "Prompt", exact: true }).fill("Slow camera track through a blue glass sculpture.");
   await page.getByRole("combobox", { name: "Duration", exact: true }).selectOption("10");
   await page.getByRole("button", { name: "Review draft" }).click();
@@ -50,13 +50,16 @@ test("video model opens a preselected studio with a persistent editable project 
   await expect(page.getByRole("link", { name: "Slow camera track through a blue glass sculpture." })).toHaveCount(0);
 });
 
-test("pricing switches currency and Arabic retains the current route", async ({ page }) => {
+test("pricing defaults to USD with the four published plans and keeps Arabic direction", async ({ page }) => {
   await page.goto("/en/pricing");
   await expect(page.getByRole("heading", { name: "Free", exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Pro", exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Premium", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "USD" }).click();
+  await expect(page.getByRole("heading", { name: "Starter", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Creator", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Studio", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "USD" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByText("$0.00", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "EGP" }).click();
+  await expect(page.getByRole("button", { name: "EGP" })).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("link", { name: "Switch to Arabic" }).click();
   await expect(page).toHaveURL(/\/ar\/pricing$/);
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");

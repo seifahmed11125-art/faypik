@@ -12,11 +12,11 @@ if (
   || process.env.FAYPIK_DATABASE_TLS !== "require"
   || process.env.NODE_TLS_REJECT_UNAUTHORIZED === "0"
 ) {
-  fail("Faypik staging requires the staging Supabase project and verified database TLS.");
+  fail("Filuma staging requires the staging Supabase project and verified database TLS.");
 }
 
 if (!process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim()) {
-  fail("Set NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY for Faypik staging.");
+  fail("Set NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY for Filuma staging.");
 }
 
 const connectionString = process.env.FAYPIK_DATABASE_URL ?? "";
@@ -24,7 +24,7 @@ const database = URL.parse(connectionString);
 if (
   !database
   || !["postgres:", "postgresql:"].includes(database.protocol)
-  || database.username !== `faypik_app_staging.${stagingProject}`
+  || database.username !== `filuma_app_staging.${stagingProject}`
   || !database.password
   || /%(?![0-9a-f]{2})/i.test(database.password)
   || database.hostname !== sessionPooler
@@ -32,10 +32,10 @@ if (
   || database.pathname !== "/postgres"
   || /[?#]/.test(connectionString)
 ) {
-  fail("FAYPIK_DATABASE_URL must use the restricted Faypik staging login and session pooler on port 5432, with no URL query or fragment.");
+  fail("FAYPIK_DATABASE_URL must use the restricted Filuma staging login and session pooler on port 5432, with no URL query or fragment.");
 }
 
 const origin = URL.parse(process.env.FAYPIK_APP_ORIGIN ?? "");
 if (!origin || origin.protocol !== "https:" || origin.origin !== process.env.FAYPIK_APP_ORIGIN) {
-  fail("Faypik staging requires an HTTPS site origin without a path.");
+  fail("Filuma staging requires an HTTPS site origin without a path.");
 }

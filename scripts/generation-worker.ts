@@ -94,7 +94,7 @@ async function run() {
   let running = true;
   process.on("SIGTERM", () => { running = false; });
   process.on("SIGINT", () => { running = false; });
-  console.log(`faypik generation worker (${currentMode})`);
+  console.log(`filuma generation worker (${currentMode})`);
 
   try {
     while (running) {

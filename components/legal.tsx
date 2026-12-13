@@ -13,8 +13,8 @@ const content = {
       "الحقوق والاحتفاظ", "تحدد المراجعة القانونية مدد الاحتفاظ وجهة الاتصال وأساس المعالجة وإجراءات تصدير البيانات وحذفها."],
   ],
   terms: [
-    ["Service and eligibility", "Faypik provides creative workspace tools, licensed or original reference assets as identified in the library, and model access where activated. Users must have rights to prompts and uploads and comply with applicable law.",
-      "الخدمة والأهلية", "توفر faypik أدوات عمل وأصولًا موضحة الترخيص ونماذج عند تفعيلها. المستخدم مسؤول عن حقوق المواد المرفوعة والالتزام بالقانون."],
+    ["Service and eligibility", "Filuma provides creative workspace tools, licensed or original reference assets as identified in the library, and model access where activated. Users must have rights to prompts and uploads and comply with applicable law.",
+      "الخدمة والأهلية", "توفر filuma أدوات عمل وأصولًا موضحة الترخيص ونماذج عند تفعيلها. المستخدم مسؤول عن حقوق المواد المرفوعة والالتزام بالقانون."],
     ["Subscriptions and credits", "The checkout shows the amount, currency, credit allocation and renewal interval. Canceling stops future renewals once confirmed. Paid plan access continues until the paid-through date unless the payment is reversed.",
       "الاشتراكات والأرصدة", "يعرض الدفع المبلغ والعملة والأرصدة وفترة التجديد. تأكيد الإلغاء يوقف التجديد، ويستمر الوصول حتى نهاية الفترة المدفوعة ما لم يُعكس الدفع."],
     ["Launch terms", "Legal review must finalize the business identity, jurisdiction, contact channels, age eligibility, acceptable-use rules, output licenses and liability terms.",

@@ -1,4 +1,4 @@
-name: Faypik Staging Migration Preflight
+name: Filuma Staging Migration Preflight
 
 on:
   workflow_dispatch:
@@ -7,14 +7,14 @@ permissions:
   contents: read
 
 concurrency:
-  group: faypik-staging-migration-preflight
+  group: filuma-staging-migration-preflight
   cancel-in-progress: false
 
 jobs:
   preflight:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    environment: faypik-staging
+    environment: filuma-staging
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5

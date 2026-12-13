@@ -1,6 +1,6 @@
 {
-  "name": "faypik",
-  "version": "0.10.0",
+  "name": "filuma",
+  "version": "0.11.0",
   "private": true,
   "engines": {
     "node": ">=22"

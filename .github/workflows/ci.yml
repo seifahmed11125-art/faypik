@@ -1,4 +1,4 @@
-name: Verify faypik
+name: Verify filuma
 on:
   push:
     branches: [main]
@@ -38,10 +38,10 @@ jobs:
           node --input-type=module <<'JS'
           import postgres from 'postgres';
           const client = postgres('postgresql://postgres:disposable-ci@127.0.0.1:5432/postgres');
-          await client.unsafe('create database faypik_billing_test');
-          await client.unsafe('create database faypik_phase2_test');
+          await client.unsafe('create database filuma_billing_test');
+          await client.unsafe('create database filuma_phase2_test');
           await client.end();
           JS
-          FAYPIK_DATABASE_URL=postgresql://postgres:disposable-ci@127.0.0.1:5432/faypik_billing_test npm run test:billing
-          FAYPIK_DATABASE_URL=postgresql://postgres:disposable-ci@127.0.0.1:5432/faypik_phase2_test npm run test:generation
+          FAYPIK_DATABASE_URL=postgresql://postgres:disposable-ci@127.0.0.1:5432/filuma_billing_test npm run test:billing
+          FAYPIK_DATABASE_URL=postgresql://postgres:disposable-ci@127.0.0.1:5432/filuma_phase2_test npm run test:generation
       - run: npm audit --omit=dev --audit-level=high

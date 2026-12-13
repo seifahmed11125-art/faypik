@@ -1,5 +1,7 @@
-export const tiers = ["free", "pro", "premium"] as const;
-export type Tier = typeof tiers[number];
+import { planIds, type PlanId } from "./pricing";
+
+export const tiers = planIds;
+export type Tier = PlanId;
 export type Offer = {
   id: string; kind: "subscription" | "credits"; plan: Tier | null; name: string;
   amount: number; currency: "EGP" | "USD"; credits: number; days: number | null;

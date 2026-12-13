@@ -1,4 +1,4 @@
-project_id = "faypik-local"
+project_id = "filuma-local"
 
 [auth]
 enabled = true
@@ -11,9 +11,9 @@ enable_signup = true
 enable_confirmations = true
 
 [auth.email.template.confirmation]
-subject = "Confirm your faypik account"
+subject = "Confirm your filuma account"
 content_path = "./supabase/templates/confirm.html"
 
 [auth.email.template.recovery]
-subject = "Reset your faypik password"
+subject = "Reset your filuma password"
 content_path = "./supabase/templates/recovery.html"

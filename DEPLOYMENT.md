@@ -1,4 +1,4 @@
-# Faypik v0.9 commercial deployment
+# Filuma v0.9 commercial deployment
 
 Use separate staging and production credentials and projects. The owner-only Site is a browser review surface. The application, generation worker and billing reconciler run as Node services. No provider accounts, paid plans, production infrastructure or deployments are created by this repository.
 
@@ -19,7 +19,7 @@ Use separate staging and production credentials and projects. The owner-only Sit
 
 **Payments:** use an Egyptian Paymob merchant for EGP checkout and a Paymob-approved card integration for international acceptance. Enable USD only if your merchant has settlement and integration approval for it. Paymob subscription availability, recurring/MOTO integration, eligible card brands and foreign-issued cards, settlement currency, tax handling and fees must be confirmed with Paymob for your merchant. Each configured offer chooses its own exact integration. Use cards for recurring payments. If your merchant approves a wallet integration, use it for non-recurring packs. Verify what any cross-border card payments cost before claiming a margin. [Paymob Intention API](https://developers.paymob.com/paymob-docs/developers/intention-apis/create-intention) · [Paymob subscription setup](https://developers.paymob.com/paymob-docs/developers/subscription/create-subscription-plan)
 
-**Provider rights:** get the right contract for customer-facing use of generation models and licensed assets. Fal's standard terms restrict providing the service for third-party benefit. The concept library in this build uses approved Faypik artwork and has no third-party stock inventory. [fal terms](https://fal.ai/legal/terms-of-service)
+**Provider rights:** get the right contract for customer-facing use of generation models and licensed assets. Fal's standard terms restrict providing the service for third-party benefit. The concept library in this build uses approved Filuma artwork and has no third-party stock inventory. [fal terms](https://fal.ai/legal/terms-of-service)
 
 ## 1. Push the private source repository
 
@@ -28,7 +28,7 @@ The code includes GitHub Actions and a Render Blueprint. With a working GitHub c
 ```sh
 git status
 gh auth status
-gh repo create YOUR_OWNER/faypik --private --source=. --remote=origin --push
+gh repo create YOUR_OWNER/filuma --private --source=. --remote=origin --push
 ```
 
 When using an existing private repository, set its exact HTTPS URL as origin and push the intended branch. Confirm branch protection on main and require the CI workflow. The packaged Git bundle preserves the prepared commit. The sandbox's GitHub token was invalid, so there is no verified remote or remote GitHub action run yet.
@@ -44,9 +44,9 @@ When using an existing private repository, set its exact HTTPS URL as origin and
 
 ### Render web staging
 
-Use [`render.staging.yaml`](render.staging.yaml) for the initial login and project-isolation tests. When the owner approves provisioning and public ingress, create a separate Render Blueprint connected only to `seifahmed11125-art/faypik`. Select `main` and enter `render.staging.yaml` in **Blueprint Path**. The plan must show one Free web service named `faypik-staging`. Review the workspace usage limits before syncing. The Render URL is internet-accessible, so use test accounts and test data. [Render Blueprint setup](https://render.com/docs/infrastructure-as-code) · [Free service limits](https://render.com/docs/free)
+Use [`render.staging.yaml`](render.staging.yaml) for the initial login and project-isolation tests. When the owner approves provisioning and public ingress, create a separate Render Blueprint connected only to `seifahmed11125-art/filuma`. Select `main` and enter `render.staging.yaml` in **Blueprint Path**. The plan must show one Free web service named `filuma-staging`. Review the workspace usage limits before syncing. The Render URL is internet-accessible, so use test accounts and test data. [Render Blueprint setup](https://render.com/docs/infrastructure-as-code) · [Free service limits](https://render.com/docs/free)
 
-Enter the staging publishable key and the restricted `FAYPIK_DATABASE_URL` in Render. The URL must use the staging Session Pooler on port 5432 and the username `faypik_app_staging.fqtnogjbfuvktelmtfwj`. Percent-encode the password component. The Blueprint derives the HTTPS origin from the service's Render URL. In the staging Supabase Auth settings, set that origin as the Site URL, add its exact `/auth/confirm` URL to the allowlist, and keep public self-signups closed for the initial tests.
+Enter the staging publishable key and the restricted `FAYPIK_DATABASE_URL` in Render. The URL must use the staging Session Pooler on port 5432 and the username `filuma_app_staging.fqtnogjbfuvktelmtfwj`. Percent-encode the password component. The Blueprint derives the HTTPS origin from the service's Render URL. In the staging Supabase Auth settings, set that origin as the Site URL, add its exact `/auth/confirm` URL to the allowlist, and keep public self-signups closed for the initial tests.
 
 After deployment, require `/api/health` to return `{"status":"ok"}`, then verify confirmed-account login and cross-account project isolation with two approved test users. File-signing tests need the server-side staging Storage credential in a later step. Deploy the production Blueprint only under its separate release procedure.
 
@@ -67,7 +67,7 @@ The current Codex Cloud task reaches the existing read-only Supabase MCP server.
 MCP `apply_migration` takes a name and SQL and assigns its own server version. **Stop before the first write unless a staging operator has verified an approved PostgreSQL connection and can reconcile the recorded versions in the same change window.** Approve the migration writes and the history reconciliation explicitly. Keep the original files and release tags. If a verified PostgreSQL route is already available, the CLI workflow above preserves the repository versions directly.
 
 1. Start from the reviewed `v0.9.1` checkout. Resolve the project with `get_project_url` on the read-only MCP connection, then use `list_migrations` and `list_tables` to confirm the expected baseline of no app tables and no migration entries. Check for existing bucket IDs that would collide. Stop if staging differs. Record the commit, project reference, operator, baseline and the filename and SHA-256 of each approved SQL file in the deployment log.
-2. When ready to execute, create a separate scoped Supabase PAT with the shortest available lifetime, limited to `faypik-staging` and **Migrations → Read and write**. Bind it as the HTTP Secret and environment variable `FAYPIK_STAGING_SUPABASE_MIGRATION_TOKEN`, restricted to `mcp.supabase.com`. Use a separate MCP connection at `https://mcp.supabase.com/mcp?project_ref=fqtnogjbfuvktelmtfwj&read_only=false&features=database`. Keep destructive SQL confirmations enabled and keep using the original read-only connection for all inspections.
+2. When ready to execute, create a separate scoped Supabase PAT with the shortest available lifetime, limited to `filuma-staging` and **Migrations → Read and write**. Bind it as the HTTP Secret and environment variable `FAYPIK_STAGING_SUPABASE_MIGRATION_TOKEN`, restricted to `mcp.supabase.com`. Use a separate MCP connection at `https://mcp.supabase.com/mcp?project_ref=fqtnogjbfuvktelmtfwj&read_only=false&features=database`. Keep destructive SQL confirmations enabled and keep using the original read-only connection for all inspections.
 3. Call `apply_migration` once per file, with the full filename stem as `name` and the unchanged SQL as `query`, in this order:
 
    1. `20261202000000_workspace_foundation.sql`

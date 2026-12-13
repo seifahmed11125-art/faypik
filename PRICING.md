@@ -2,7 +2,7 @@
 
 The preview keeps the original price hypotheses from the project brief. The proposed Starter tier is $5 or EGP 249 monthly. The proposed Creator tier is $12 or EGP 599. Treat EGP prices as independent regional targets.
 
-Higgsfield's official pricing sheet lists a $19 monthly Starter tier with 270 credits and other benefits. The $5 Faypik target is about 74% lower at the subscription level. A cost-per-output claim needs equivalent usage limits and results. Magnific's official page returned regional MYR pricing and annual rates. Benchmark it using the same market and billing cadence as Faypik before publishing comparison claims. [Higgsfield pricing sheet](https://higgsfield.ai/pricing.md) · [Magnific pricing](https://www.magnific.com/pricing)
+Higgsfield's official pricing sheet lists a $19 monthly Starter tier with 270 credits and other benefits. The $5 Filuma target is about 74% lower at the subscription level. A cost-per-output claim needs equivalent usage limits and results. Magnific's official page returned regional MYR pricing and annual rates. Benchmark it using the same market and billing cadence as Filuma before publishing comparison claims. [Higgsfield pricing sheet](https://higgsfield.ai/pricing.md) · [Magnific pricing](https://www.magnific.com/pricing)
 
 ## Measure equivalent output
 

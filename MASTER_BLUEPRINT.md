@@ -1,4 +1,4 @@
-# faypik — Master Project Blueprint v1.0
+# filuma — Master Project Blueprint v1.0
 **Status:** approved direction / prototype, not production. Working name only; verify trademark and domain before launch. 26 November 2026.
 
 ## Product & market
@@ -60,4 +60,4 @@ Legal: entity jurisdiction, merchant approval, tax/VAT, privacy/retention/data d
 - https://modelcontextprotocol.io/ and official client docs
 
 ## Approved identity (v0.5)
-Use faypik and BRAND_SYSTEM.md; the approved visual source is included. Global-first positioning, Egyptian payment support, USD/EGP pricing, model registry, MCP and founder role are unchanged. Keep pricing illustrative and model availability unverified until provider onboarding.
+Use filuma and BRAND_SYSTEM.md; the approved visual source is included. Global-first positioning, Egyptian payment support, USD/EGP pricing, model registry, MCP and founder role are unchanged. Keep pricing illustrative and model availability unverified until provider onboarding.
