@@ -1,6 +1,6 @@
 import {
   creditPacks, modelCredits, modelProviderCost, planMargin, plans, scenarios, monthlyEgpPerUsd,
-  netContribution, netRevenue, worstCostPerCredit, planningEgpPerUsd,
+  netContribution, netRevenue, worstCaseCost, worstCostPerCredit, planningEgpPerUsd,
 } from "../lib/pricing";
 
 const usd = (value: number) => `$${value.toFixed(2)}`;
@@ -52,3 +52,24 @@ console.log(`\nLowest paid plan: ${cheapest.id} ${usd(cheapest.usd)} / ${cheapes
 
 console.log("\nALL SCENARIOS:", scenarios().map((item) => `${item.plan}/${item.currency} ${pct(item.margin)}`).join(" · "));
 console.log(`Revenue helper check: $19 net of fees = ${usd(netRevenue(19))}`);
+
+// ---- Stress scenarios requested by the owner ---------------------------------
+console.log("\nSTRESS: provider prices +30% (all plans, USD)");
+for (const plan of plans.filter((item) => item.usd > 0)) {
+  const net = netContribution(plan.usd);
+  const stressed = worstCaseCost(plan.id) * 1.3;
+  console.log(`${plan.id.padEnd(9)} cost ${usd(stressed).padStart(6)}  margin ${pct((net - stressed) / net)}`);
+}
+
+console.log("\nSTRESS: EGP devalues to 60 per USD");
+for (const plan of plans.filter((item) => item.usd > 0)) {
+  const net = netContribution(plan.egp / 60);
+  const cost = worstCaseCost(plan.id);
+  console.log(`${plan.id.padEnd(9)} net ${usd(net).padStart(6)}  margin ${pct((net - cost) / net)}`);
+}
+
+console.log("\nSTRESS: subscribers needed to cover $100/month fixed infrastructure");
+for (const plan of plans.filter((item) => item.usd > 0)) {
+  const contribution = netContribution(plan.usd) - worstCaseCost(plan.id);
+  console.log(`${plan.id.padEnd(9)} ${usd(contribution)} per subscriber → ${Math.ceil(100 / contribution)} subscribers`);
+}

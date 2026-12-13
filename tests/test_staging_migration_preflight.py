@@ -174,7 +174,7 @@ class ApplyMigrationTests(unittest.TestCase):
     def test_rejects_partial_and_complete_history_before_write(self):
         for pending in (FILENAMES[1:], []):
             with self.subTest(pending=pending), patch.object(preflight, "run_private") as run:
-                with self.assertRaisesRegex(preflight.PreflightError, "exactly six pending"):
+                with self.assertRaisesRegex(preflight.PreflightError, "exactly seven pending"):
                     preflight.apply_migrations({}, "postgres", pending)
                 run.assert_not_called()
 
@@ -191,7 +191,7 @@ class ApplyMigrationTests(unittest.TestCase):
     def test_success_requires_recorded_history_empty_preview_and_secured_schema(self):
         after = json.dumps(["postgres", "postgres", "on"]) + "\n" + json.dumps(REVIEWED_ROWS)
         plan = (FIXTURES / "supabase-3.5.0-up-to-date.json").read_text()
-        responses = ["[false,false,false,false]", "", after, plan, "[22,22,2,true]"]
+        responses = ["[false,false,false,false]", "", after, plan, "[23,23,2,true]"]
         with patch.object(preflight, "run_private", side_effect=responses) as run, redirect_stdout(io.StringIO()):
             preflight.apply_migrations({"PGPASSWORD": "synthetic"}, "postgres", FILENAMES)
         write, verify_preview = run.call_args_list[1], run.call_args_list[3]

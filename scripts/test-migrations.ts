@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import EmbeddedPostgres from "embedded-postgres";
 import { Client } from "pg";
+import { plans } from "../lib/pricing";
 
 const root = resolve(import.meta.dirname, "..");
 const migrationsDir = join(root, "supabase/migrations");
@@ -84,7 +85,7 @@ async function main() {
 
     const files = (await readdir(migrationsDir)).filter((name) => name.endsWith(".sql")).sort();
     console.log("migrations:", files.join(", "));
-    assert(files.length === 6, "expected six migrations");
+    assert(files.length === 7, "expected seven migrations");
     const planMigration = files[5];
 
     // ---- Path 1: fresh database -------------------------------------------------
@@ -99,13 +100,51 @@ async function main() {
     const buckets = await scalar(client, "select count(*)::text as value from storage.buckets where id in ('workspace-assets','generation-outputs') and public is false");
     assert(buckets === "2", "two private buckets");
     const rls = await scalar(client, "select count(*)::text as value from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname in ('public','private') and c.relkind = 'r' and c.relrowsecurity");
-    assert(rls === "22", `22 RLS-enabled tables (got ${String(rls)})`);
+    assert(rls === "23", `23 RLS-enabled tables (got ${String(rls)})`);
 
     let rejected = false;
     try {
       await client.query("insert into private.billing_offers (environment,kind,plan_id,name,amount_minor,currency,credits,period_days,payment_method_id,renewal_method_id,provider_plan_id,enabled) values ('test','subscription','pro','legacy',1900,'USD',1900,30,1,1,1,false)");
     } catch { rejected = true; }
     assert(rejected, "retired plan id 'pro' is rejected after the migration");
+
+    // ---- The UI catalogue must match the database limits -------------------------
+    for (const plan of plans) {
+      if (plan.id === "free") continue;
+      const daily = await scalar(client, `select daily_jobs::text as value from private.commercial_plans where id = '${plan.id}'`);
+      const parallel = await scalar(client, `select active_jobs::text as value from private.commercial_plans where id = '${plan.id}'`);
+      assert(daily === String(plan.dailyJobs), `${plan.id} daily job limit matches lib/pricing.ts`);
+      assert(parallel === String(plan.parallel), `${plan.id} parallel limit matches lib/pricing.ts`);
+    }
+    const welcome = await scalar(client, "select monthly_free_credits::text as value from private.commercial_plans where id = 'free'");
+    assert(welcome === String(plans.find((plan) => plan.id === "free")!.welcomeCredits), "free welcome grant matches lib/pricing.ts");
+
+    // ---- Brand kit storage and free-credit duplicate protection -------------------
+    const brandUser = await client.query<{ id: string }>("insert into auth.users (email, email_confirmed_at) values ('brand@example.test', now()) returning id");
+    const brandWorkspace = await client.query<{ id: string }>(
+      "insert into public.workspaces (owner_id, kind, name) values ($1,'personal','Brand workspace') returning id", [brandUser.rows[0].id]);
+    const brandId = brandWorkspace.rows[0].id;
+    await client.query("insert into private.brand_kits (workspace_id, data) values ($1, $2)", [brandId, JSON.stringify({
+      name: "Filuma", audience: "designers", tone: "minimal",
+      colors: { primary: "#B7A7FF", secondary: "#68E9F5", accent: "#090A10" },
+    })]);
+    assert(await scalar(client, "select count(*)::text as value from private.brand_kits") === "1", "brand kit stored per workspace");
+    let oversized = false;
+    try {
+      await client.query("insert into private.brand_kits (workspace_id, data) values ($1, $2)", [brandId, JSON.stringify({ name: "x", blob: "a".repeat(9000) })]);
+    } catch { oversized = true; }
+    assert(oversized, "brand kit payload is bounded");
+
+    await client.query("insert into private.generation_accounts (workspace_id, mode, available) values ($1,'live',0) on conflict do nothing", [brandId]);
+    const grant = "welcome:" + brandId;
+    await client.query("insert into private.generation_ledger (workspace_id, mode, entry_type, delta_available, delta_reserved, grant_reference) values ($1,'live','grant',100,0,$2)", [brandId, grant]);
+    let duplicate = false;
+    try {
+      await client.query("insert into private.generation_ledger (workspace_id, mode, entry_type, delta_available, delta_reserved, grant_reference) values ($1,'live','grant',100,0,$2)", [brandId, grant]);
+    } catch { duplicate = true; }
+    assert(duplicate, "a duplicate welcome grant is rejected");
+    const ignored = await client.query("insert into private.generation_ledger (workspace_id, mode, entry_type, delta_available, delta_reserved, grant_reference) values ($1,'live','grant',100,0,$2) on conflict do nothing", [brandId, grant]);
+    assert(ignored.rowCount === 0, "on conflict do nothing keeps the welcome grant idempotent");
 
     // ---- Path 2: existing data, upgraded by the plan migration -------------------
     await client.query("create database upgrade");

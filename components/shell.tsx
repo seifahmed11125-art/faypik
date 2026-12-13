@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRef, type ReactNode } from "react";
 import {
-  Aperture, AudioLines, ChevronRight, CircleHelp, Compass, FlaskConical, FolderOpen, Gem, Globe2,
+  Aperture, AudioLines, BookOpenText, ChevronRight, CircleHelp, Compass, FlaskConical, FolderOpen, Gem, Globe2, Megaphone, Palette,
   CreditCard, FileLock2, Heart, Images, Shield, UserRound, Layers3, Menu, PanelsTopLeft, Plug, Sparkles, Video, WandSparkles, X,
 } from "lucide-react";
 import { groups, href, label, pick, type Locale, type Route } from "../lib/routes";
@@ -13,6 +13,8 @@ const reviewOnly = process.env.NEXT_PUBLIC_FAYPIK_REVIEW_ONLY === "true";
 
 export const icons = {
   explore: Compass, library: Images, saved: Heart, image: Sparkles, video: Video, tools: WandSparkles,
+  prompts: BookOpenText,
+  campaign: Megaphone, brand: Palette,
   account: UserRound, billing: CreditCard, files: FileLock2, admin: Shield,
   privacy: Shield, terms: Shield, refunds: CreditCard,
   assistant: AudioLines, projects: FolderOpen, generate: FlaskConical, models: Layers3, connections: Plug, pricing: Gem,

@@ -85,7 +85,7 @@ test("workspace layouts avoid horizontal overflow in English and Arabic", async 
   for (const width of [360, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     for (const locale of ["en", "ar"]) {
-      for (const route of ["", "/explore", "/image", "/video", "/models", "/pricing", "/projects", "/tools", "/library", "/account", "/billing", "/files", "/privacy"]) {
+      for (const route of ["", "/explore", "/image", "/video", "/models", "/pricing", "/projects", "/tools", "/library", "/prompts", "/brand", "/campaign", "/account", "/billing", "/files", "/privacy"]) {
         await page.goto(`/${locale}${route}`);
         await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
         expect(await page.evaluate(() => document.documentElement.scrollWidth), `${locale}${route} at ${width}px`).toBe(width);
@@ -122,4 +122,42 @@ test("smart model selector recommends connected models and labels unavailable up
   await selector.getByLabel("Quality target").selectOption("final");
   await expect(selector.getByRole("heading", { name: "Veo 3.1" })).toBeVisible();
   await expect(selector.getByRole("button", { name: "Unavailable until verified" })).toBeDisabled();
+});
+test("brand kit saves locally and survives a reload", async ({ page }) => {
+  await page.goto("/en/brand");
+  await page.getByLabel("Brand name").fill("Nile Studio");
+  await page.getByLabel("Audience").fill("young professionals in Cairo");
+  await page.getByLabel("Call to action").fill("Shop the drop");
+  await page.getByLabel("Tone").selectOption("premium");
+  await page.getByRole("button", { name: "Save brand kit" }).click();
+  await expect(page.getByRole("status")).toHaveText("Brand kit saved.");
+  await page.reload();
+  await expect(page.getByLabel("Brand name")).toHaveValue("Nile Studio");
+  await expect(page.getByLabel("Audience")).toHaveValue("young professionals in Cairo");
+  await expect(page.getByText("Saved on this browser.", { exact: false })).toBeVisible();
+});
+
+test("campaign generator builds consistent drafts for the chosen placements", async ({ page }) => {
+  await page.addInitScript(() => window.localStorage.setItem("filuma-brand-v1", JSON.stringify({
+    name: "Nile Studio", tagline: "Made for the city", audience: "young professionals in Cairo",
+    tone: "premium", colors: { primary: "#B7A7FF", secondary: "#68E9F5", accent: "#090A10" },
+    fonts: { heading: "Inter", body: "Inter" }, cta: "Shop the drop", keywords: ["linen"], avoid: ["neon"],
+  })));
+  await page.goto("/en/campaign");
+  await page.getByLabel("Brief").fill("Ramadan gifting set for a home fragrance brand");
+  await page.getByRole("button", { name: "Build campaign" }).click();
+  const cards = page.locator(".campaign-card");
+  await expect(cards).toHaveCount(2);
+  await expect(cards.first().getByRole("textbox")).toHaveValue(/Nile Studio/);
+  await expect(cards.first()).toContainText("Instagram story");
+  await expect(cards.first()).toContainText("1080 × 1920");
+});
+
+test("prompt library is free to browse and filter", async ({ page }) => {
+  await page.goto("/en/prompts");
+  await expect(page.getByRole("heading", { name: "Prompt library" })).toBeVisible();
+  await expect(page.locator(".prompt-card")).toHaveCount(12);
+  await page.getByRole("button", { name: "Product", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Skincare on wet stone" })).toBeVisible();
+  await expect(page.locator(".prompt-card")).toHaveCount(2);
 });

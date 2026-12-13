@@ -7,6 +7,9 @@ import { Generation } from "../../../components/generation";
 import { Library } from "../../../components/library";
 import { Models, Studio } from "../../../components/studio";
 import { Projects, Tools } from "../../../components/workspace";
+import { Brand } from "../../../components/brand";
+import { CampaignPage } from "../../../components/campaign";
+import { PromptLibrary } from "../../../components/prompts";
 import { Account, Admin, Billing, Files, Pricing } from "../../../components/commerce";
 import { Legal } from "../../../components/legal";
 import { home, href, label, routes, type Locale, type Route } from "../../../lib/routes";
@@ -55,6 +58,9 @@ export default async function Page({ params }: PageProps<"/[locale]/[[...slug]]"
     saved: <Library locale={locale} saved />,
     image: <Studio locale={locale} kind="Image" />,
     video: <Studio locale={locale} kind="Video" />,
+    campaign: <CampaignPage locale={locale} />,
+    prompts: <PromptLibrary locale={locale} />,
+    brand: <Brand locale={locale} />,
     generate: <Generation locale={locale} />,
     models: <Models locale={locale} />,
     projects: <Projects locale={locale} />,

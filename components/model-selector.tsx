@@ -14,8 +14,9 @@ export function SmartModelSelector({ locale }: { locale: Locale }) {
   const t = (en: string, ar: string) => pick(locale, en, ar);
   const [intent, setIntent] = useState<Intent>("concept");
   const [quality, setQuality] = useState<Quality>("balanced");
+  const [budget, setBudget] = useState(1900);
   const result = recommend(intent, quality);
-  const split = budgetSplit(1900);
+  const split = budgetSplit(budget);
 
   const intentLabels: Record<Intent, [string, string]> = {
     concept: ["Concept image", "صورة تصور"],
@@ -51,6 +52,10 @@ export function SmartModelSelector({ locale }: { locale: Locale }) {
             {qualities.map((value) => <option key={value} value={value}>{t(...qualityLabels[value])}</option>)}
           </select>
         </label>
+        <label>{t("Credits to plan with", "عدد الأرصدة للتخطيط")}
+          <input type="number" min={100} max={100000} step={100} value={budget}
+            onChange={(event) => setBudget(Math.max(100, Math.min(100000, Number(event.target.value) || 0)))} />
+        </label>
       </div>
       <div className="smart-selector-result" aria-live="polite">
         <article>
@@ -68,7 +73,7 @@ export function SmartModelSelector({ locale }: { locale: Locale }) {
           <button className="button secondary" type="button" disabled>{t("Unavailable until verified", "غير متاح حتى التحقق")}</button>
         </article>}
         <article className="smart-budget">
-          <small>{t("What 1,900 credits buy", "الـ ١٩٠٠ رصيد بيجيبوا إيه")}</small>
+          <small>{t(`What ${budget.toLocaleString("en-US")} credits buy`, `الـ ${budget.toLocaleString("en-US")} رصيد بيجيبوا إيه`)}</small>
           <h3>{split.images.toLocaleString("en-US")} {t("images", "صورة")}</h3>
           <p>{t("or", "أو")} {split.clips} {t("× 5s clips on the connected models", "× مقطع ٥ ثوانٍ على الموديلات المتصلة")}</p>
         </article>
