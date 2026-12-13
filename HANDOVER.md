@@ -1,0 +1,86 @@
+# Filuma — HANDOVER
+
+**Branch:** `filuma-development` · **PR:** #7 (open, not merged) · **Version:** 0.14.0
+**Status:** stable checkpoint for a design-phase handoff. Backend and tests are green; remaining work is mostly visual redesign and unbuilt creative tools.
+
+---
+
+## 1) How to run
+
+```bash
+# Work from a local disk copy (UNC paths break esbuild postinstall)
+cd C:\dev\faypik
+npm ci
+
+# Preview (never shares build output with tests)
+NEXT_DIST_DIR=.next-dev npm run dev -- --hostname 127.0.0.1 --port 3000
+# http://127.0.0.1:3000/en  ·  http://127.0.0.1:3000/ar
+
+# Verification
+npm run lint
+npm run typecheck
+npm run build            # uses .next
+PLAYWRIGHT_CHROMIUM_EXECUTABLE="C:\Program Files\Google\Chrome\Application\chrome.exe" npx playwright test
+npm run test:migrations  # embedded PostgreSQL, no Docker, no paid service
+npm run test:provider    # provider payload contract, no network
+npm run pricing:scenarios
+python -m unittest discover -s tests -p "test_*.py"
+```
+
+Environment variables keep the legacy `FAYPIK_*` prefix on purpose so existing Render/GitHub/Supabase settings keep working. `.env.local` is git-ignored; never commit it.
+
+---
+
+## 2) Completed
+
+**Brand**
+- Full rename to Filuma across 46+ files, icon preserved, interim gradient wordmark (`BRAND_SYSTEM.md`).
+- Public landing page at `/{locale}`, workspace at `/{locale}/explore`.
+
+**Product surface**
+- Landing: cinematic hero stage, creative gallery, compare slider, pricing teaser, FAQ, bilingual.
+- Model Hub with availability gating (`available` vs `planned`), Smart Model Selector tied to a user credit budget.
+- Brand Kit (Postgres `private.brand_kits` + local fallback, isolated per account), Campaign Generator with one independent draft per placement (incl. Instagram Portrait 1080×1350, 4:5 end-to-end).
+- Prompt Library (12 free templates), Pricing page (5 plans, USD default / EGP regional), credit packs.
+- Studio: always-visible preview workspace when generation is disabled; credit cost per model; brand-prompt injection; seed + negative prompt for supported models; three-variation queue.
+
+**Backend**
+- Quotes → reservation → atomic settlement, idempotency, leases, provider budgets, RLS, runtime-role grants for `brand_kits`.
+- 9 migrations, all tested on a disposable PostgreSQL: fresh install and upgrade from the 5th migration, runtime-role isolation, free-credit duplicate protection, plan/pricing parity.
+- Provider contract test for seed/negative fields.
+
+**Verification (latest)**
+```
+lint ✅ · typecheck ✅ · build ✅ · Playwright 11 passed / 2 skipped (need local Supabase)
+test:migrations ✅ · test:provider ✅ · Python 15 ✅
+Lighthouse (indexing on): mobile 100/100/100/100 (LCP 1.52s, CLS 0) · desktop 100/100/100/100
+```
+
+---
+
+## 3) Remaining
+
+1. **Visual redesign** of Studio, Model Hub, Explore, Projects, Pricing at the same level as the landing (in progress; studio preview shell added).
+2. **Batch**: currently "3 variations" = 3 independent priced runs; a true N-output batch needs quote/job schema work.
+3. Unbuilt tools: image→video, generative fill, inpainting/outpainting, canvas, product photography, mockups, assistant, camera/lens presets.
+4. Arabic typography engine (the strongest differentiator, high effort).
+5. Video/motion assets for the landing (WebM/MP4 with posters) — no licensed footage yet; motion is CSS-only.
+6. Backend persistence for campaign drafts (currently saved through studio drafts).
+
+---
+
+## 4) Known issues / constraints
+
+- **No live provider or payments enabled.** `FAYPIK_GENERATION_MODE=off`, billing off, signups closed. Sandbox credits are separate from production credit prices.
+- Preview must run from a local disk copy; `npm ci` fails over a UNC share.
+- GitHub Actions is still `disabled_manually` (by owner request) and branch `main` is unprotected — do not merge PR #7 without review.
+- Lighthouse was measured with indexing enabled locally; production still serves `noindex` until launch.
+- EGP prices are regional targets, not FX conversions; reconfirm before publishing any "cheaper than X" claim.
+
+---
+
+## 5) Key files
+
+`app/[locale]/[[...slug]]/page.tsx` (landing + routes) · `components/landing.tsx` · `components/studio-preview.tsx` · `components/generation.tsx` · `lib/pricing.ts` · `lib/models.ts` · `lib/brand-kit.ts` · `lib/campaign.ts` · `lib/server/jobs.ts` · `lib/server/provider.ts` · `supabase/migrations/*` · `scripts/test-migrations.ts` · `MILESTONE_4_FILUMA.md` · `COMPETITORS.md` · `PRICING_PLAN.md`
+
+Screenshots: `docs/review-v0.15/` and `docs/review-filuma/`.

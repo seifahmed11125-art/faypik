@@ -6,6 +6,7 @@ import { FlaskConical, Sparkles } from "lucide-react";
 import { advancedCapabilities, isModel, models, needsPrompt, pendingStates, referenceLimit, type ModelId, type QuoteSummary, type State, type WorkspaceSummary } from "../lib/generation";
 import { pick, type Locale } from "../lib/routes";
 import { PageHeading } from "./shell";
+import { StudioPreview } from "./studio-preview";
 
 const errors: Record<string, readonly [string, string]> = {
   retry_unavailable: ["Only a failed or canceled request can be quoted again.", "تقدر تطلب عرض جديد للطلب الفاشل أو الملغي فقط."],
@@ -225,6 +226,7 @@ function GenerationPanel({ locale, initialModel, invalidConfirmation, studio, ed
       {issue && <p className="notice" role="alert">{t(errorText[0], errorText[1])}</p>}
       {message && <p className="notice" role="status">{message}</p>}
       {loading && <p role="status">{t("Loading workspace…", "جاري تحميل مساحة العمل…")}</p>}
+      {!summary && !signedOut && (reviewOnly || issue === "generation_disabled") && <StudioPreview locale={locale} studio={studio} />}
       {signedOut && <form className="panel form-stack account-form" onSubmit={signIn}>
         <h2>{t("Sign in to your workspace", "سجّل الدخول لمساحة عملك")}</h2>
         <label>{t("Email", "البريد الإلكتروني")}<input name="email" type="email" required maxLength={254} autoComplete="email" /></label>
