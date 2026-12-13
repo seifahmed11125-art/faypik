@@ -1,6 +1,6 @@
 # V0.4 luminous design pass
 
-Retains temporary faypik identity and V0.3 content, model catalogue, pricing and prototype constraints.
+Retains temporary filuma identity and V0.3 content, model catalogue, pricing and prototype constraints.
 
 - Violet-to-cyan primary CTA with layered static bloom, hover-only sheen and press state.
 - Refined hero rim lighting, orbit beacon, sidebar selection, tool tiles, model cards, inputs and plan emphasis.

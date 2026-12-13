@@ -1,4 +1,4 @@
-import { isModel, models, needsPrompt, referenceLimit, type JobSummary, type Mode, type ModelId, type ProjectSummary, type QuoteSummary } from "../generation";
+import { advancedCapabilities, isModel, models, needsPrompt, referenceLimit, type JobSummary, type Mode, type ModelId, type ProjectSummary, type QuoteSummary } from "../generation";
 import { commercialGeneration, integerSetting, Problem } from "./config";
 import { enforceGenerationPolicy, entitlement } from "./entitlements";
 import { approvedPrice } from "./prices";
@@ -44,7 +44,8 @@ export async function createProject(scope: Scope, value: unknown) {
 
 export async function jobList(scope: Scope, mode: Mode) {
   return database()<JobSummary[]>`
-    select j.id, j.state, q.model_id as "modelId", q.project_id as "projectId", q.credits, j.created_at as "createdAt"
+    select j.id, j.state, q.model_id as "modelId", q.project_id as "projectId", q.credits, j.created_at as "createdAt",
+      (j.output_key is not null) as "hasOutput"
     from private.generation_jobs j join private.generation_quotes q on q.id = j.quote_id
     where j.workspace_id = ${scope.workspaceId} and j.mode = ${mode} order by j.created_at desc limit 30
   `;
@@ -60,6 +61,13 @@ export async function quote(scope: Scope, mode: Mode, body: Record<string, unkno
   const reference = models[modelId].reference ? uuid(body.referenceId) : null;
   if (reference && body.referenceConsent !== true) throw new Problem(400, "reference_consent_required");
   if (!reference && body.referenceId) throw new Problem(400, "invalid_request");
+  const seedValue = body.seed === undefined || body.seed === null || body.seed === "" ? null : Number(body.seed);
+  if (seedValue !== null && (!Number.isSafeInteger(seedValue) || seedValue < 0 || seedValue > 2147483647)) {
+    throw new Problem(400, "invalid_seed");
+  }
+  if (seedValue !== null && !advancedCapabilities[modelId].seed) throw new Problem(400, "seed_unsupported");
+  const negative = advancedCapabilities[modelId].negative && body.negativePrompt ? trimmed(body.negativePrompt, 500) : null;
+  if (body.negativePrompt && !advancedCapabilities[modelId].negative) throw new Problem(400, "negative_unsupported");
   const price = await approvedPrice(modelId, mode);
   if (mode === "live" && (await entitlement(scope.workspaceId)).paused) throw new Problem(403, "workspace_paused");
   await balance(scope, mode);
@@ -83,9 +91,9 @@ export async function quote(scope: Scope, mode: Mode, body: Record<string, unkno
     }
     const [result] = await tx<QuoteSummary[]>`
       insert into private.generation_quotes
-        (workspace_id, mode, project_id, author_id, model_id, prompt, ratio, credits, max_cost_microusd, price_version, reference_asset_id, expires_at)
+        (workspace_id, mode, project_id, author_id, model_id, prompt, ratio, credits, max_cost_microusd, price_version, reference_asset_id, seed, negative_prompt, expires_at)
       select p.workspace_id, ${mode}, p.id, ${scope.userId}, ${modelId}, ${prompt}, ${ratio},
-        ${price.credits}, ${price.maximum}, ${price.version}, ${reference}, now() + interval '5 minutes'
+        ${price.credits}, ${price.maximum}, ${price.version}, ${reference}, ${seedValue}, ${negative}, now() + interval '5 minutes'
       from public.projects p where p.id = ${project} and p.workspace_id = ${scope.workspaceId} and p.archived_at is null
       returning id, credits, expires_at as "expiresAt"
     `;
@@ -96,14 +104,14 @@ export async function quote(scope: Scope, mode: Mode, body: Record<string, unkno
 
 export async function retryQuote(scope: Scope, mode: Mode, jobId: string) {
   const [previous] = await database()<{
-    model_id: ModelId; project_id: string; prompt: string; ratio: string; reference_asset_id: string | null
-  }[]>`select q.model_id, q.project_id, q.prompt, q.ratio, q.reference_asset_id
+    model_id: ModelId; project_id: string; prompt: string; ratio: string; reference_asset_id: string | null; seed: number | null; negative_prompt: string | null
+  }[]>`select q.model_id, q.project_id, q.prompt, q.ratio, q.reference_asset_id, q.seed, q.negative_prompt
     from private.generation_jobs j join private.generation_quotes q on q.id = j.quote_id
     where j.id = ${jobId} and j.workspace_id = ${scope.workspaceId} and j.mode = ${mode}
       and q.author_id = ${scope.userId} and j.state in ('failed','canceled')`;
   if (!previous) throw new Problem(409, "retry_unavailable");
   return quote(scope, mode, { modelId: previous.model_id, projectId: previous.project_id, prompt: previous.prompt,
-    ratio: previous.ratio, referenceId: previous.reference_asset_id, referenceConsent: true });
+    ratio: previous.ratio, referenceId: previous.reference_asset_id, referenceConsent: true, seed: previous.seed, negativePrompt: previous.negative_prompt });
 }
 
 export async function submit(scope: Scope, mode: Mode, body: Record<string, unknown>) {

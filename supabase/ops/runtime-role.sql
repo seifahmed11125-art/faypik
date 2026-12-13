@@ -61,6 +61,7 @@ grant select, insert, update, delete on private.request_limits to faypik_runtime
 grant select, insert, delete on private.recovery_sessions to faypik_runtime;
 grant select, insert, update, delete on private.creative_drafts, private.creative_favorites to faypik_runtime;
 grant select, insert, update on private.account_privacy_requests to faypik_runtime;
+grant select, insert, update on private.brand_kits to faypik_runtime;
 grant select, insert on private.generation_prices to faypik_runtime;
 grant usage on sequence private.generation_ledger_id_seq, private.audit_events_id_seq to faypik_runtime;
 -- PostgreSQL also requires an UPDATE privilege on the table for SELECT FOR UPDATE.
@@ -77,7 +78,8 @@ begin
     'private.generation_ledger'::regclass, 'private.audit_events'::regclass, 'private.request_limits'::regclass,
     'private.recovery_sessions'::regclass, 'private.staff'::regclass,
     'private.creative_drafts'::regclass, 'private.creative_favorites'::regclass,
-    'private.account_privacy_requests'::regclass, 'private.generation_prices'::regclass
+    'private.account_privacy_requests'::regclass, 'private.generation_prices'::regclass,
+    'private.brand_kits'::regclass
   ]
   loop
     execute format('drop policy if exists runtime_server on %s', relation);

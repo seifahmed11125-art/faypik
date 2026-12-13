@@ -1,17 +1,21 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { Shell } from "../../../components/shell";
+import { Landing } from "../../../components/landing";
 import { Explore } from "../../../components/explore";
 import { Generation } from "../../../components/generation";
 import { Library } from "../../../components/library";
 import { Models, Studio } from "../../../components/studio";
 import { Projects, Tools } from "../../../components/workspace";
+import { Brand } from "../../../components/brand";
+import { CampaignPage } from "../../../components/campaign";
+import { PromptLibrary } from "../../../components/prompts";
 import { Account, Admin, Billing, Files, Pricing } from "../../../components/commerce";
 import { Legal } from "../../../components/legal";
-import { href, label, routes, type Locale, type Route } from "../../../lib/routes";
+import { home, href, label, routes, type Locale, type Route } from "../../../lib/routes";
 
 export function generateStaticParams() {
-  return routes.map((route) => ({ slug: route === "explore" ? [] : [route] }));
+  return [{ slug: [] }, ...routes.map((route) => ({ slug: [route] }))];
 }
 
 function routeFrom(slug: string[] = []): Route {
@@ -22,8 +26,20 @@ function routeFrom(slug: string[] = []): Route {
 
 export async function generateMetadata({ params }: PageProps<"/[locale]/[[...slug]]">) {
   const { locale, slug } = await params;
-  const route = routeFrom(slug);
   const language = locale as Locale;
+  if (!slug || slug.length === 0) {
+    const title = language === "ar" ? "فيلوما — مساحة عمل إبداعية بالذكاء الاصطناعي" : "Filuma — Creative AI workspace";
+    const description = language === "ar"
+      ? "توليد صور وفيديو ومراجع خاصة في مساحة عمل واحدة بالعربية والإنجليزية، مع عرض تكلفة كل تشغيل قبل الصرف."
+      : "Image and video generation, private references and project history in one bilingual workspace. Every run shows its credit price before you spend.";
+    return {
+      title, description,
+      openGraph: { title, description, type: "website", images: ["/art/concept-3.webp"] },
+      twitter: { card: "summary_large_image", title, description, images: ["/art/concept-3.webp"] },
+      alternates: { canonical: home(language), languages: { en: home("en"), ar: home("ar") } },
+    };
+  }
+  const route = routeFrom(slug);
   const index = ["explore", "library", "models", "pricing", "privacy", "terms", "refunds"].includes(route);
   return { title: label(language, route), robots: { index, follow: index },
     alternates: { canonical: href(language, route), languages: { en: href("en", route), ar: href("ar", route) } } };
@@ -32,14 +48,19 @@ export async function generateMetadata({ params }: PageProps<"/[locale]/[[...slu
 export default async function Page({ params }: PageProps<"/[locale]/[[...slug]]">) {
   const { locale: language, slug } = await params;
   const locale = language as Locale;
-  const route = routeFrom(slug);
 
+  if (!slug || slug.length === 0) return <Landing locale={locale} />;
+
+  const route = routeFrom(slug);
   const views = {
     explore: <Explore locale={locale} />,
     library: <Library locale={locale} />,
     saved: <Library locale={locale} saved />,
     image: <Studio locale={locale} kind="Image" />,
     video: <Studio locale={locale} kind="Video" />,
+    campaign: <CampaignPage locale={locale} />,
+    prompts: <PromptLibrary locale={locale} />,
+    brand: <Brand locale={locale} />,
     generate: <Generation locale={locale} />,
     models: <Models locale={locale} />,
     projects: <Projects locale={locale} />,

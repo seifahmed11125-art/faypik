@@ -29,7 +29,7 @@ export function Gallery({ locale, saved = false, limit, query = "" }: {
 }) {
   const t = (en: string, ar: string) => pick(locale, en, ar);
   const [filter, setFilter] = useState<string>("All assets");
-  const [localFavorites, setFavorites] = useLocalList("faypik-saved", isId, "formora-saved");
+  const [localFavorites, setFavorites] = useLocalList("filuma-saved", isId, "faypik-saved");
   const cloud = useCloudWorkspace();
   const favorites = cloud.data?.favorites ?? localFavorites;
   const [favoriteBusy, setFavoriteBusy] = useState(false);

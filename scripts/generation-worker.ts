@@ -33,7 +33,7 @@ async function claim(mode: Mode) {
         from candidate where j.id = candidate.id returning j.*
       )
       select j.id, j.workspace_id, j.state, j.provider_request_id, j.attempts, j.lease_token,
-        q.model_id, q.prompt, q.ratio, q.price_version, q.reference_asset_id, j.created_at < now() - interval '15 minutes' as expired
+        q.model_id, q.prompt, q.ratio, q.seed, q.negative_prompt, q.price_version, q.reference_asset_id, j.created_at < now() - interval '15 minutes' as expired
       from leased j join private.generation_quotes q on q.id = j.quote_id
     `;
     return job;
@@ -94,7 +94,7 @@ async function run() {
   let running = true;
   process.on("SIGTERM", () => { running = false; });
   process.on("SIGINT", () => { running = false; });
-  console.log(`faypik generation worker (${currentMode})`);
+  console.log(`filuma generation worker (${currentMode})`);
 
   try {
     while (running) {

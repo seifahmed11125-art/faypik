@@ -2,7 +2,7 @@
 
 import { useMemo, useSyncExternalStore } from "react";
 
-const changed = "faypik:storage";
+const changed = "filuma:storage";
 
 function subscribe(notify: () => void) {
   window.addEventListener("storage", notify);
@@ -77,5 +77,5 @@ function isProject(value: unknown): value is Project {
 }
 
 export function useProjects() {
-  return useLocalList("faypik-projects-v1", isProject);
+  return useLocalList("filuma-projects-v1", isProject);
 }

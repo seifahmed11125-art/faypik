@@ -65,7 +65,7 @@ export async function POST(request: Request) {
         for (const factor of factors?.all ?? []) if (factor.factor_type === "totp" && factor.status === "unverified") {
           await client.auth.mfa.unenroll({ factorId: factor.id });
         }
-        const { data, error } = await client.auth.mfa.enroll({ factorType: "totp", issuer: "faypik" });
+        const { data, error } = await client.auth.mfa.enroll({ factorType: "totp", issuer: "filuma" });
         if (error || !data) throw new Problem(400, "mfa_failed");
         return json({ factorId: data.id, secret: data.totp.secret });
       }
@@ -78,7 +78,7 @@ export async function POST(request: Request) {
       }
       if (!validPassword(body.password) || body.password.length < 12) throw new Problem(400, "invalid_request");
       const store = await cookies();
-      const token = store.get("faypik-recovery")?.value ?? "";
+      const token = store.get("filuma-recovery")?.value ?? "";
       const hash = createHash("sha256").update(token).digest("hex");
       const [recovery] = await database()`
         delete from private.recovery_sessions where digest = ${hash} and user_id = ${user.id} and expires_at > now() returning user_id
@@ -90,7 +90,7 @@ export async function POST(request: Request) {
       }
       const { error } = await client.auth.updateUser({ password: body.password });
       if (error) throw new Problem(400, "password_update_failed");
-      if (token) store.delete("faypik-recovery");
+      if (token) store.delete("filuma-recovery");
       await client.auth.signOut({ scope: "global" });
       return json({ ok: true });
     }

@@ -16,7 +16,7 @@ export function outputStorage() {
 }
 
 export async function signedOutput(key: string, download = false) {
-  const { data, error } = await outputStorage().createSignedUrl(key, 90, download ? { download: "faypik-result." + key.split(".").at(-1) } : undefined);
+  const { data, error } = await outputStorage().createSignedUrl(key, 90, download ? { download: "filuma-result." + key.split(".").at(-1) } : undefined);
   if (error || !data?.signedUrl) throw new Problem(503, "output_unavailable");
   return data.signedUrl;
 }

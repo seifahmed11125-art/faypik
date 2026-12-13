@@ -51,7 +51,7 @@ const shims = {
       return useSyncExternalStore(subscribe, currentRoute);
     }
     export function useSearchParams() {
-      return new URL(useRoute(), "https://faypik.local").searchParams;
+      return new URL(useRoute(), "https://filuma.local").searchParams;
     }
   `,
 };
@@ -76,7 +76,7 @@ async function build() {
 
         function Preview() {
           const location = useRoute();
-          const pathname = new URL(location, "https://faypik.local").pathname;
+          const pathname = new URL(location, "https://filuma.local").pathname;
           const [, language, slug] = pathname.split("/");
           const locale = language === "ar" ? "ar" : "en";
           const route = routes.includes(slug) ? slug : "explore";
@@ -85,7 +85,7 @@ async function build() {
           useLayoutEffect(() => {
             document.documentElement.lang = locale;
             document.documentElement.dir = locale === "ar" ? "rtl" : "ltr";
-            document.title = label(locale, route) + " · faypik v${version}";
+            document.title = label(locale, route) + " · filuma v${version}";
             window.scrollTo(0, 0);
           }, [locale, route]);
 
@@ -173,8 +173,8 @@ async function build() {
 <html lang="en"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>faypik v${version} · Review Preview</title>
-<meta name="description" content="Private review preview of the faypik creative workspace.">
+<title>filuma v${version} · Review Preview</title>
+<meta name="description" content="Private review preview of the filuma creative workspace.">
 <link rel="icon" href="${assets["/brand/favicon.png"]}">
 <style>${css}</style>
 </head><body><div id="root"></div><script>${js}</script></body></html>`;

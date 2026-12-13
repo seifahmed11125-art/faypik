@@ -4,13 +4,17 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRef, type ReactNode } from "react";
 import {
-  Aperture, AudioLines, ChevronRight, CircleHelp, Compass, FlaskConical, FolderOpen, Gem, Globe2,
+  Aperture, AudioLines, BookOpenText, ChevronRight, CircleHelp, Compass, FlaskConical, FolderOpen, Gem, Globe2, Megaphone, Palette,
   CreditCard, FileLock2, Heart, Images, Shield, UserRound, Layers3, Menu, PanelsTopLeft, Plug, Sparkles, Video, WandSparkles, X,
 } from "lucide-react";
 import { groups, href, label, pick, type Locale, type Route } from "../lib/routes";
 
+const reviewOnly = process.env.NEXT_PUBLIC_FAYPIK_REVIEW_ONLY === "true";
+
 export const icons = {
   explore: Compass, library: Images, saved: Heart, image: Sparkles, video: Video, tools: WandSparkles,
+  prompts: BookOpenText,
+  campaign: Megaphone, brand: Palette,
   account: UserRound, billing: CreditCard, files: FileLock2, admin: Shield,
   privacy: Shield, terms: Shield, refunds: CreditCard,
   assistant: AudioLines, projects: FolderOpen, generate: FlaskConical, models: Layers3, connections: Plug, pricing: Gem,
@@ -23,12 +27,13 @@ export function Shell({ locale, route, children }: { locale: Locale; route: Rout
 
   const menu = (
     <>
-      <Link className="wordmark" href={href(locale, "explore")} onClick={() => drawer.current?.close()}>
-        <Image src="/brand/logo-color.png" alt="faypik" width={126} height={38} style={{width: 126, height: "auto"}} unoptimized />
+      <Link className="wordmark" href={href(locale, "explore")} onClick={() => drawer.current?.close()} aria-label="filuma">
+        <Image className="brand-symbol" src="/brand/icon-color.png" alt="" width={30} height={30} unoptimized />
+        <span className="brand-wordmark">filuma</span>
       </Link>
       <div className="workspace-mark"><span><PanelsTopLeft size={17} /></span><div>
         <strong>{t("Personal workspace", "مساحة عمل شخصية")}</strong>
-        <small>{t("Local preview", "معاينة محلية")}</small>
+        <small>{reviewOnly ? t("Preview build", "نسخة معاينة") : t("Creative workspace", "مساحة عمل إبداعية")}</small>
       </div></div>
       <nav aria-label={t("Workspace", "مساحة العمل")}>
         {groups.map((group) => (
@@ -65,7 +70,7 @@ export function Shell({ locale, route, children }: { locale: Locale; route: Rout
         <header className="topbar">
           <button className="icon-button mobile-menu" type="button" aria-label={t("Open menu", "فتح القائمة")} onClick={() => drawer.current?.showModal()}><Menu size={20} /></button>
           <div className="crumb"><Aperture size={16} /><span>{t("Workspace", "مساحة العمل")}</span><ChevronRight size={13} className="directional" /><strong>{label(locale, route)}</strong></div>
-          <Link href={href(otherLocale, route)} className="language" hrefLang={otherLocale} lang={otherLocale} aria-label={t("Switch to Arabic", "Switch to English")}><Globe2 size={16} /><span>{t("العربية", "English")}</span></Link>
+          <Link href={href(otherLocale, route)} className="language" hrefLang={otherLocale} lang={otherLocale} aria-label={t("العربية — switch language", "English — switch language")}><Globe2 size={16} /><span>{t("العربية", "English")}</span></Link>
           <Link href={href(locale, "image")} className="button primary top-create"><Sparkles size={16} />{t("Create", "إنشاء")}</Link>
         </header>
         <main className="content" id="main" tabIndex={-1}>{children}</main>

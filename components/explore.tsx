@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Box, Clapperboard, Search, Sparkles, WandSparkles } from "lucide-react";
 import { href, label, pick, type Locale } from "../lib/routes";
 import { Gallery } from "./library";
-import catalogue from "../model-catalog.json";
+import { availableModels } from "../lib/models";
 
 const tools = [
   { route: "image", icon: Sparkles, detail: ["Compose and refine images", "تصميم الصور وتحسينها"] },
@@ -12,8 +12,7 @@ const tools = [
   { route: "models", icon: Box, detail: ["Find a model for your brief", "اعثر على النموذج المناسب"] },
 ] as const;
 
-const featuredNames = ["GPT Image 2", "Nano Banana Pro", "Seedance 2.5", "Kling O3 Omni Pro"];
-const featuredModels = featuredNames.flatMap((name) => catalogue.filter((model) => model.name === name));
+const featuredModels = availableModels.slice(0, 4);
 
 export function Explore({ locale }: { locale: Locale }) {
   const t = (en: string, ar: string) => pick(locale, en, ar);

@@ -24,7 +24,7 @@ Text-to-image supports one image at 768 × 768, 1024 × 576 or 576 × 1024. Text
 
 ## Private live smoke test
 
-Live mode is off by default. Before activating it, confirm fal account access, geographic eligibility, each model's commercial terms and rights for Faypik's intended distribution. The listed endpoints and input shapes were reviewed against official documentation. Account entitlements, commercial permissions and invoiced costs require verification with the owner's chosen staging account. Fal's standard terms restrict reselling and using the service for third parties. Confirm a suitable agreement with fal before offering generation to external customers.
+Live mode is off by default. Before activating it, confirm fal account access, geographic eligibility, each model's commercial terms and rights for Filuma's intended distribution. The listed endpoints and input shapes were reviewed against official documentation. Account entitlements, commercial permissions and invoiced costs require verification with the owner's chosen staging account. Fal's standard terms restrict reselling and using the service for third parties. Confirm a suitable agreement with fal before offering generation to external customers.
 
 Use a separate staging Supabase project and provider key with a provider-side spending cap. Pin actual maximum costs per request and a daily upper budget in integer USD microdollars, configure the per-job credit amounts, and set the pricing verification timestamp after checking the official pricing API and applicable billing unit. Quotes fail after seven days without a refreshed verification. Provision and confirm the tester in the staging account dashboard. Set `FAYPIK_LIVE_USER_IDS` to the approved test user's Supabase ID. Create their workspace by signing in to the beta and have the operator grant a bounded amount of live credits in the database with a matching grant ledger transaction. The live flag and provider key are required on the worker and app process. Run a single image and a single clip with benign prompts, then compare the provider invoice and inspect stored outputs before changing offer allowances.
 
@@ -34,7 +34,7 @@ This release polls the provider queue and supports cancellation before dispatch.
 
 ## Repeat verification
 
-Run `npm run lint`, `npm run typecheck`, `npm run build` and `npm test`. The database integration test expects an empty local PostgreSQL database named `faypik_phase2_test` or starting with that prefix. Set `FAYPIK_DATABASE_URL` to that disposable database and run `npm run test:generation`. It applies both migrations using minimal Supabase schema fixtures, verifies tenant access and accounting races, and runs two sandbox workers against a test storage endpoint. Run the full local Supabase smoke test above separately to verify real email delivery and signed object access.
+Run `npm run lint`, `npm run typecheck`, `npm run build` and `npm test`. The database integration test expects an empty local PostgreSQL database named `filuma_phase2_test` or starting with that prefix. Set `FAYPIK_DATABASE_URL` to that disposable database and run `npm run test:generation`. It applies both migrations using minimal Supabase schema fixtures, verifies tenant access and accounting races, and runs two sandbox workers against a test storage endpoint. Run the full local Supabase smoke test above separately to verify real email delivery and signed object access.
 
 ### End-to-end Supabase smoke test
 

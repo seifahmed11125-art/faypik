@@ -1,0 +1,233 @@
+/**
+ * Local migration verification.
+ *
+ * Starts a disposable PostgreSQL cluster with embedded-postgres (no Docker, no paid service), creates
+ * the minimal Supabase fixtures the migrations depend on, then verifies both paths:
+ *   1. a fresh database receiving all six migrations in order;
+ *   2. an existing database that stops at migration five, holds legacy plans/offers/orders and
+ *      subscriptions, then receives the Filuma plan migration without losing or orphaning rows.
+ *
+ * Run: npm run test:migrations
+ */
+import { readdir, readFile, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import EmbeddedPostgres from "embedded-postgres";
+import { Client } from "pg";
+import { plans } from "../lib/pricing";
+
+const root = resolve(import.meta.dirname, "..");
+const migrationsDir = join(root, "supabase/migrations");
+const PORT = 55433;
+
+const rolesFixture = `
+create role anon nologin;
+create role authenticated nologin;
+create role service_role nologin;
+create role authenticator nologin;
+`;
+
+const supabaseFixture = `
+create schema auth;
+create table auth.users (
+  id uuid primary key default gen_random_uuid(),
+  email text unique,
+  email_confirmed_at timestamptz
+);
+create function auth.uid() returns uuid language sql stable as $$ select null::uuid $$;
+create schema storage;
+create table storage.buckets (
+  id text primary key,
+  name text not null,
+  public boolean not null default false,
+  file_size_limit bigint,
+  allowed_mime_types text[]
+);
+`;
+
+function assert(condition: unknown, message: string): asserts condition {
+  if (!condition) throw new Error("ASSERTION FAILED: " + message);
+}
+
+type Db = Pick<Client, "query">;
+
+async function scalar(db: Db, text: string) {
+  const { rows } = await db.query<{ value: string }>(text);
+  return rows[0]?.value;
+}
+
+async function runFile(db: Db, name: string) {
+  const sql = await readFile(join(migrationsDir, name), "utf8");
+  await db.query("begin");
+  try {
+    await db.query(sql);
+    await db.query("commit");
+  } catch (error) {
+    await db.query("rollback");
+    throw new Error(`${name} failed: ${(error as Error).message}`);
+  }
+  console.log("applied", name);
+}
+
+async function main() {
+  const dataDir = await mkdtemp(join(tmpdir(), "filuma-pg-"));
+  const pg = new EmbeddedPostgres({ databaseDir: dataDir, user: "postgres", password: "postgres", port: PORT, persistent: false });
+  let client: Client | undefined;
+  let upgrade: Client | undefined;
+  try {
+    await pg.initialise();
+    await pg.start();
+    const connect = async (database: string) => {
+      const instance = new Client({ host: "127.0.0.1", port: PORT, user: "postgres", password: "postgres", database });
+      await instance.connect();
+      return instance;
+    };
+    client = await connect("postgres");
+
+    const files = (await readdir(migrationsDir)).filter((name) => name.endsWith(".sql")).sort();
+    console.log("migrations:", files.join(", "));
+    assert(files.length === 9, "expected nine migrations");
+    const planMigration = files[5];
+
+    // ---- Path 1: fresh database -------------------------------------------------
+    await client.query(rolesFixture);
+    await client.query(supabaseFixture);
+    for (const file of files) await runFile(client, file);
+
+    const planIds = await client.query<{ id: string }>("select id from private.commercial_plans order by id");
+    assert(planIds.rows.map((row) => row.id).join(",") === "creator,free,lite,starter,studio", "fresh database has the five published plans");
+    const freeGrant = await scalar(client, "select monthly_free_credits::text as value from private.commercial_plans where id = 'free'");
+    assert(freeGrant === "100", `free plan grants 100 welcome credits (got ${String(freeGrant)})`);
+    const buckets = await scalar(client, "select count(*)::text as value from storage.buckets where id in ('workspace-assets','generation-outputs') and public is false");
+    assert(buckets === "2", "two private buckets");
+    const rls = await scalar(client, "select count(*)::text as value from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname in ('public','private') and c.relkind = 'r' and c.relrowsecurity");
+    assert(rls === "23", `23 RLS-enabled tables (got ${String(rls)})`);
+
+    let rejected = false;
+    try {
+      await client.query("insert into private.billing_offers (environment,kind,plan_id,name,amount_minor,currency,credits,period_days,payment_method_id,renewal_method_id,provider_plan_id,enabled) values ('test','subscription','pro','legacy',1900,'USD',1900,30,1,1,1,false)");
+    } catch { rejected = true; }
+    assert(rejected, "retired plan id 'pro' is rejected after the migration");
+
+    // ---- The UI catalogue must match the database limits -------------------------
+    for (const plan of plans) {
+      if (plan.id === "free") continue;
+      const daily = await scalar(client, `select daily_jobs::text as value from private.commercial_plans where id = '${plan.id}'`);
+      const parallel = await scalar(client, `select active_jobs::text as value from private.commercial_plans where id = '${plan.id}'`);
+      assert(daily === String(plan.dailyJobs), `${plan.id} daily job limit matches lib/pricing.ts`);
+      assert(parallel === String(plan.parallel), `${plan.id} parallel limit matches lib/pricing.ts`);
+    }
+    const welcome = await scalar(client, "select monthly_free_credits::text as value from private.commercial_plans where id = 'free'");
+    assert(welcome === String(plans.find((plan) => plan.id === "free")!.welcomeCredits), "free welcome grant matches lib/pricing.ts");
+
+    // ---- Brand kit storage and free-credit duplicate protection -------------------
+    const brandUser = await client.query<{ id: string }>("insert into auth.users (email, email_confirmed_at) values ('brand@example.test', now()) returning id");
+    const brandWorkspace = await client.query<{ id: string }>(
+      "insert into public.workspaces (owner_id, kind, name) values ($1,'personal','Brand workspace') returning id", [brandUser.rows[0].id]);
+    const brandId = brandWorkspace.rows[0].id;
+    await client.query("insert into private.brand_kits (workspace_id, data) values ($1, $2)", [brandId, JSON.stringify({
+      name: "Filuma", audience: "designers", tone: "minimal",
+      colors: { primary: "#B7A7FF", secondary: "#68E9F5", accent: "#090A10" },
+    })]);
+    assert(await scalar(client, "select count(*)::text as value from private.brand_kits") === "1", "brand kit stored per workspace");
+    let oversized = false;
+    try {
+      await client.query("insert into private.brand_kits (workspace_id, data) values ($1, $2)", [brandId, JSON.stringify({ name: "x", blob: "a".repeat(9000) })]);
+    } catch { oversized = true; }
+    assert(oversized, "brand kit payload is bounded");
+
+    await client.query("insert into private.generation_accounts (workspace_id, mode, available) values ($1,'live',0) on conflict do nothing", [brandId]);
+    const grant = "welcome:" + brandId;
+    await client.query("insert into private.generation_ledger (workspace_id, mode, entry_type, delta_available, delta_reserved, grant_reference) values ($1,'live','grant',100,0,$2)", [brandId, grant]);
+    let duplicate = false;
+    try {
+      await client.query("insert into private.generation_ledger (workspace_id, mode, entry_type, delta_available, delta_reserved, grant_reference) values ($1,'live','grant',100,0,$2)", [brandId, grant]);
+    } catch { duplicate = true; }
+    assert(duplicate, "a duplicate welcome grant is rejected");
+    const ignored = await client.query("insert into private.generation_ledger (workspace_id, mode, entry_type, delta_available, delta_reserved, grant_reference) values ($1,'live','grant',100,0,$2) on conflict do nothing", [brandId, grant]);
+    assert(ignored.rowCount === 0, "on conflict do nothing keeps the welcome grant idempotent");
+
+    // ---- Advanced settings are persisted on the priced quote ---------------------
+    assert(await scalar(client, "select count(*)::text as value from information_schema.columns where table_schema = 'private' and table_name = 'generation_quotes' and column_name in ('seed', 'negative_prompt')") === "2", "quotes store seed and negative prompt");
+    assert(await scalar(client, "select count(*)::text as value from pg_constraint where conrelid = 'private.generation_quotes'::regclass and contype = 'c' and pg_get_constraintdef(oid) like '%negative_prompt%'") === "1", "negative prompt length is bounded");
+    assert(await scalar(client, "select count(*)::text as value from pg_constraint where conrelid = 'private.generation_quotes'::regclass and contype = 'c' and pg_get_constraintdef(oid) like '%seed%'") === "1", "seed range is bounded");
+    // ---- Runtime role: brand_kits privileges and Auth isolation ------------------
+    const runtimeSql = await readFile(join(root, "supabase/ops/runtime-role.sql"), "utf8");
+    await client.query(runtimeSql);
+    await client.query("create role runtime_login login password 'runtime-pass' in role faypik_runtime");
+    assert(await scalar(client, "select has_table_privilege('faypik_runtime','private.brand_kits','SELECT')::text as value") === "true", "runtime group can select brand kits");
+    assert(await scalar(client, "select has_table_privilege('faypik_runtime','private.brand_kits','DELETE')::text as value") === "false", "runtime group cannot delete brand kits");
+    assert(await scalar(client, "select has_table_privilege('faypik_runtime','auth.users','SELECT')::text as value") === "false", "runtime group cannot read auth.users");
+
+    const runtime = new Client({ host: "127.0.0.1", port: PORT, user: "runtime_login", password: "runtime-pass", database: "postgres" });
+    await runtime.connect();
+    try {
+      const own = await runtime.query("select count(*)::text as value from private.brand_kits where workspace_id = $1", [brandId]);
+      assert(own.rows[0].value === "1", "runtime login reads its workspace brand kit through the server policy");
+      let authDenied = false;
+      try { await runtime.query("select id from auth.users"); } catch { authDenied = true; }
+      assert(authDenied, "runtime login is denied direct Auth access");
+      let deleteDenied = false;
+      try { await runtime.query("delete from private.brand_kits where workspace_id = $1", [brandId]); } catch { deleteDenied = true; }
+      assert(deleteDenied, "runtime login cannot delete brand kits");
+      const update = await runtime.query("update private.brand_kits set data = data where workspace_id = $1", [brandId]);
+      assert(update.rowCount === 1, "runtime login can update its brand kit");
+    } finally {
+      await runtime.end();
+    }
+
+    // ---- Path 2: existing data, upgraded by the plan migration -------------------
+    await client.query("create database upgrade");
+    upgrade = await connect("upgrade");
+    await upgrade.query(supabaseFixture);
+    for (const file of files.slice(0, 5)) await runFile(upgrade, file);
+
+    const legacyUser = await upgrade.query<{ id: string }>(
+      "insert into auth.users (email, email_confirmed_at) values ('legacy@example.test', now()) returning id",
+    );
+    const legacyWorkspace = await upgrade.query<{ id: string }>(
+      "insert into public.workspaces (owner_id, kind, name) values ($1, 'personal', 'Legacy workspace') returning id",
+      [legacyUser.rows[0].id],
+    );
+    await upgrade.query("insert into public.memberships (workspace_id, user_id, role) values ($1, $2, 'owner')", [legacyWorkspace.rows[0].id, legacyUser.rows[0].id]);
+
+    const offer = await upgrade.query<{ id: string }>(`
+      insert into private.billing_offers
+        (environment, kind, plan_id, name, amount_minor, currency, credits, period_days, payment_method_id, renewal_method_id, provider_plan_id, enabled)
+      values ('test','subscription','pro','Legacy Pro',1900,'USD',1900,30,11,12,13,true)
+      returning id`);
+    const order = await upgrade.query<{ id: string }>(`
+      insert into private.billing_orders
+        (workspace_id, offer_id, environment, kind, status, amount_minor, currency, entitlement, credits, period_days,
+         payment_method_id, renewal_method_id, provider_plan_id, consent_version, provider_order_id)
+      values ($1,$2,'test','subscription','paid',1900,'USD','pro',1900,30,11,12,13,'legacy-consent','legacy-order')
+      returning id`, [legacyWorkspace.rows[0].id, offer.rows[0].id]);
+    await upgrade.query(`
+      insert into private.billing_subscriptions
+        (workspace_id, order_id, environment, provider_subscription_id, provider_initial_transaction_id, plan_id, state, paid_through)
+      values ($1,$2,'test','legacy-sub','legacy-tx','pro','active', now() + interval '20 days')`, [legacyWorkspace.rows[0].id, order.rows[0].id]);
+    await upgrade.query("insert into private.commercial_accounts (workspace_id, generation_paused) values ($1, false)", [legacyWorkspace.rows[0].id]);
+
+    await runFile(upgrade, planMigration);
+
+    assert(await scalar(upgrade, "select plan_id as value from private.billing_subscriptions where provider_subscription_id = 'legacy-sub'") === "starter", "subscription plan migrated pro → starter");
+    assert(await scalar(upgrade, "select entitlement as value from private.billing_orders where provider_order_id = 'legacy-order'") === "starter", "order entitlement migrated pro → starter");
+    assert(await scalar(upgrade, "select plan_id as value from private.billing_offers where name = 'Legacy Pro'") === "starter", "offer plan migrated pro → starter");
+    assert(await scalar(upgrade, "select count(*)::text as value from private.commercial_plans") === "5", "plan catalogue still has exactly five rows after upgrade");
+
+    console.log("\nMIGRATION TESTS PASSED: fresh install and populated upgrade path.");
+  } finally {
+    try { await upgrade?.end(); } catch { /* already closed */ }
+    try { await client?.end(); } catch { /* already closed */ }
+    try { await pg.stop(); } catch { /* already stopped */ }
+    await rm(dataDir, { recursive: true, force: true }).catch(() => undefined);
+  }
+}
+
+main().then(
+  () => process.exit(0),
+  (error) => {
+    console.error(error instanceof Error ? error.message : error);
+    process.exit(1);
+  },
+);

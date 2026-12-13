@@ -12,8 +12,8 @@ import { approvedPrice } from "../lib/server/prices";
 import { signedOutput } from "../lib/server/storage";
 
 const url = new URL(process.env.FAYPIK_DATABASE_URL ?? "about:blank");
-assert.ok(["localhost", "127.0.0.1"].includes(url.hostname) && url.pathname.startsWith("/faypik_phase2_test"),
-  "Use a fresh, disposable local faypik_phase2_test database.");
+assert.ok(["localhost", "127.0.0.1"].includes(url.hostname) && url.pathname.startsWith("/filuma_phase2_test"),
+  "Use a fresh, disposable local filuma_phase2_test database.");
 
 const db = database();
 const uploaded = new Map<string, { size: number; type: string }>();

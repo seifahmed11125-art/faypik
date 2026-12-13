@@ -1,4 +1,4 @@
-name: Faypik staging network diagnostic
+name: Filuma staging network diagnostic
 
 on:
   workflow_dispatch:

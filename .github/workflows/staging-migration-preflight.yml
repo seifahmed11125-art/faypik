@@ -1,4 +1,4 @@
-name: Faypik Staging Migration Preflight
+name: Filuma Staging Migration Preflight
 
 on:
   workflow_dispatch:

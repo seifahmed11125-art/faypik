@@ -1,4 +1,6 @@
-# faypik — Creative workspace
+# filuma — Creative workspace
+
+**v0.12 (13 December 2026):** Filuma now has a public landing page, a Smart Model Selector, five published plans with a $9 Lite entry tier, and verified migration tests. Start with [MILESTONE_2_FILUMA.md](MILESTONE_2_FILUMA.md), the [changelog](CHANGELOG.md), [pricing](PRICING_PLAN.md) and [competitor study](COMPETITORS.md). The workspace lives at `/{locale}/explore`; `/{locale}` is the marketing home.
 
 **v0.9:** See the [audit](AUDIT.md), [deployment guide](DEPLOYMENT.md), [provider comparison](AI_PROVIDERS.md), [cost model](COST_MODEL.md) and [test report](TEST_REPORT.md).
 
@@ -51,10 +53,10 @@ Open index.html locally. Visuals are embedded, no network needed. See VISUAL_UPG
 
 
 ## V0.3
-Obsidian / ultraviolet visual refresh; see VISUAL_UPGRADE_V03.md. Historical visual iteration; the current approved brand is faypik. Open index.html locally. No live services.
+Obsidian / ultraviolet visual refresh; see VISUAL_UPGRADE_V03.md. Historical visual iteration; the current approved brand is filuma. Open index.html locally. No live services.
 
 
 V0.4: luminous design pass and featured model shortcuts. See VISUAL_UPGRADE_V04.md.
 
-## v0.5 — faypik
+## v0.5 — filuma
 Approved creative rebrand, self-contained HTML preview, extracted logo assets, brand guide and updated Codex handoff. See BRAND_SYSTEM.md. No legal clearance, live backend or paid integrations.

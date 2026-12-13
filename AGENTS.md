@@ -8,7 +8,7 @@ Read VISUAL_UPGRADE.md and model-catalog.json before implementation. They supers
 Use VISUAL_UPGRADE_V03.md as the latest design direction; it supersedes the V0.2 color and copy choices. Preserve all honest prototype and integration boundaries.
 
 ## v0.5 brand handoff
-Read BRAND_SYSTEM.md and use `brand/` assets. faypik is the creatively approved identity; do not redesign it or substitute a generic logo. `index.html` is the latest visual reference. Begin Phase 1 as described above. Preserve the model catalog and honest demo boundaries. No live integration, charges or deployment without approval.
+Read BRAND_SYSTEM.md and use `brand/` assets. filuma is the creatively approved identity; do not redesign it or substitute a generic logo. `index.html` is the latest visual reference. Begin Phase 1 as described above. Preserve the model catalog and honest demo boundaries. No live integration, charges or deployment without approval.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
@@ -30,4 +30,4 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 
 ## v0.8 commercial checkpoint
 
-The owner authorized implementation of commercial functionality and private review updates. Use DEPLOYMENT.md for staging and launch gates. Rebuild the existing private review Site after each reviewed milestone and include the same URL and version in the handoff. The Sites source checkout is separate from the commercial application at `/workspace/sites/faypik-preview`. Use the existing hosting manifest and keep the same audience. Maintain the paid service flags off until the owner has approved the specific activation and staging checks have passed.
+The owner authorized implementation of commercial functionality and private review updates. Use DEPLOYMENT.md for staging and launch gates. Rebuild the existing private review Site after each reviewed milestone and include the same URL and version in the handoff. The Sites source checkout is separate from the commercial application at `/workspace/sites/filuma-preview`. Use the existing hosting manifest and keep the same audience. Maintain the paid service flags off until the owner has approved the specific activation and staging checks have passed.

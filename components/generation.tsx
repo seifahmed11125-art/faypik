@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import { FlaskConical, Sparkles } from "lucide-react";
-import { isModel, models, needsPrompt, pendingStates, referenceLimit, type ModelId, type QuoteSummary, type State, type WorkspaceSummary } from "../lib/generation";
+import { advancedCapabilities, isModel, models, needsPrompt, pendingStates, referenceLimit, type ModelId, type QuoteSummary, type State, type WorkspaceSummary } from "../lib/generation";
 import { pick, type Locale } from "../lib/routes";
 import { PageHeading } from "./shell";
+import { StudioPreview } from "./studio-preview";
 
 const errors: Record<string, readonly [string, string]> = {
   retry_unavailable: ["Only a failed or canceled request can be quoted again.", "تقدر تطلب عرض جديد للطلب الفاشل أو الملغي فقط."],
@@ -26,6 +27,17 @@ const errors: Record<string, readonly [string, string]> = {
   mfa_required: ["Complete verification on the Account page.", "كمّل التحقق من صفحة الحساب."],
   workspace_paused: ["Generation is paused for this workspace.", "التوليد متوقف لمساحة العمل دي."],
   invalid_request: ["Check the required fields and try again.", "راجع الحقول المطلوبة وجرّب تاني."],
+  rate_limited: ["Too many attempts. Wait a moment and try again.", "محاولات كثيرة. استنى شوية وجرّب تاني."],
+  origin_rejected: ["The request was blocked by a security check. Reload and try again.", "الطلب اتمنع لسبب أمني. حدّث الصفحة وجرّب تاني."],
+  reference_consent_required: ["Confirm the reference-image consent before requesting a quote.", "أكّد الموافقة على الصورة المرجعية قبل طلب العرض."],
+  project_not_found: ["This project is unavailable. Refresh the page.", "المشروع ده غير متاح. حدّث الصفحة."],
+  project_archived: ["This project is archived. Restore it from Projects first.", "المشروع مؤرشف. استرجعه من المشاريع الأول."],
+  draft_limit: ["This project has reached its draft limit.", "المشروع وصل لحد المسودات المسموح بيها."],
+  idempotency_conflict: ["This confirmation was already used for another request. Review a new quote.", "التأكيد ده اتستخدم لطلب تاني. راجع عرض تكلفة جديد."],
+  configuration_required: ["This service is not configured for this environment yet.", "الخدمة دي لسه مش متظبطة في البيئة الحالية."],
+  storage_unavailable: ["Private file storage is unavailable right now.", "تخزين الملفات الخاصة غير متاح دلوقتي."],
+  output_not_found: ["This result is no longer available.", "النتيجة دي مبقتش متاحة."],
+  output_unavailable: ["The result cannot be opened right now. Try again shortly.", "النتيجة مش بتفتح دلوقتي. جرّب تاني بعد شوية."],
   unavailable: ["The workspace service is unavailable right now.", "خدمة مساحة العمل غير متاحة دلوقتي."],
 };
 
@@ -79,6 +91,7 @@ function GenerationPanel({ locale, initialModel, invalidConfirmation, studio, ed
   const visibleJobs = summary?.jobs.filter((job) => !studio && !editor || (editor ? models[job.modelId].reference
     : models[job.modelId].kind === studio && !models[job.modelId].reference)) ?? [];
   const [offer, setOffer] = useState<(QuoteSummary & { idempotencyKey: string })>();
+  const [variation, setVariation] = useState<{ modelId: ModelId; projectId?: string; prompt: string; ratio: string; referenceId?: string; seed?: number }>();
   const isProcessing = summary?.jobs.some((job) => pendingStates.includes(job.state));
   const refresh = useCallback(async (signal?: AbortSignal) => {
     if (reviewOnly) return;
@@ -175,8 +188,29 @@ function GenerationPanel({ locale, initialModel, invalidConfirmation, studio, ed
       const next = await api<QuoteSummary>("/api/generation", {
         action: "quote", modelId: chosen, projectId, referenceId, referenceConsent: data.get("consent") === "on",
         prompt: data.get("prompt"), ratio: data.get("ratio"),
+        seed: data.get("seed") || undefined, negativePrompt: data.get("negativePrompt") || undefined,
       });
       setOffer({ ...next, idempotencyKey: crypto.randomUUID() });
+      setVariation({ modelId: chosen, projectId, prompt: String(data.get("prompt") ?? ""), ratio: String(data.get("ratio")), referenceId, seed: data.get("seed") ? Number(data.get("seed")) : undefined });
+    });
+  }
+
+  async function queueVariations() {
+    if (!variation) return;
+    await action(async () => {
+      const base = variation.seed ?? Math.floor(Math.random() * 1000000);
+      for (let index = 1; index <= 3; index += 1) {
+        const next = await api<QuoteSummary>("/api/generation", {
+          action: "quote", modelId: variation.modelId, projectId: variation.projectId,
+          prompt: variation.prompt, ratio: variation.ratio, referenceId: variation.referenceId,
+          referenceConsent: Boolean(variation.referenceId),
+          seed: advancedCapabilities[variation.modelId].seed ? base + index : undefined,
+        });
+        await api("/api/generation", { action: "submit", quoteId: next.id, idempotencyKey: crypto.randomUUID() });
+      }
+      setVariation(undefined);
+      setMessage(t("Three variations queued. Each reserves its own credits.", "تمت إضافة ٣ تنويعات للطابور، كل واحدة تحجز رصيدها."));
+      await refresh();
     });
   }
 
@@ -192,6 +226,7 @@ function GenerationPanel({ locale, initialModel, invalidConfirmation, studio, ed
       {issue && <p className="notice" role="alert">{t(errorText[0], errorText[1])}</p>}
       {message && <p className="notice" role="status">{message}</p>}
       {loading && <p role="status">{t("Loading workspace…", "جاري تحميل مساحة العمل…")}</p>}
+      {!summary && !signedOut && (reviewOnly || issue === "generation_disabled") && <StudioPreview locale={locale} studio={studio} />}
       {signedOut && <form className="panel form-stack account-form" onSubmit={signIn}>
         <h2>{t("Sign in to your workspace", "سجّل الدخول لمساحة عملك")}</h2>
         <label>{t("Email", "البريد الإلكتروني")}<input name="email" type="email" required maxLength={254} autoComplete="email" /></label>
@@ -235,6 +270,8 @@ function GenerationPanel({ locale, initialModel, invalidConfirmation, studio, ed
               {models[chosen].ratios.length > 1 ? <label>{t("Aspect ratio", "نسبة الأبعاد")}
                 <select name="ratio" key={chosen} defaultValue={models[chosen].ratios.find((ratio) => ratio === draft?.ratio)}>{models[chosen].ratios.map((ratio) => <option key={ratio}>{ratio}</option>)}</select>
               </label> : <input type="hidden" name="ratio" value={models[chosen].ratios[0]} />}
+              {advancedCapabilities[chosen].seed && <label>{t("Seed (optional)", "Seed (اختياري)")}<input name="seed" type="number" min={0} max={2147483647} inputMode="numeric" /><small>{t("Same seed + prompt = repeatable result.", "نفس الـ seed والوصف = نتيجة قابلة للتكرار.")}</small></label>}
+              {advancedCapabilities[chosen].negative && <label>{t("Negative prompt", "الوصف السلبي")}<textarea name="negativePrompt" rows={2} maxLength={500} placeholder={t("blur, text, watermark", "ضبابية، نص، علامة مائية")} /></label>}
               {models[chosen].reference && <>
                 <label>{t("Reference image", "الصورة المرجعية")}<input name="reference" type="file" accept="image/png" required onChange={() => setReference(undefined)} />
                   <small>{t("PNG, up to 1024 × 1024 and 2 MB.", "PNG لحد ١٠٢٤ × ١٠٢٤ و٢ ميجابايت.")}</small></label>
@@ -256,6 +293,7 @@ function GenerationPanel({ locale, initialModel, invalidConfirmation, studio, ed
                 setMessage(t("Request queued.", "تمت إضافة الطلب للطابور."));
                 await refresh();
               })}>{t("Confirm and queue", "أكّد وأرسل للطابور")}</button>
+              {variation && advancedCapabilities[variation.modelId].seed && <button className="button secondary" type="button" disabled={pending || summary.credits.available < offer.credits * 3} onClick={() => void queueVariations()}>{t("Queue 3 variations", "أضف ٣ تنويعات")}</button>}
             </> : <p>{t("Review a quote before reserving credits.", "راجع عرض التكلفة قبل حجز الرصيد.")}</p>}
           </section>
         </section>}
@@ -266,7 +304,17 @@ function GenerationPanel({ locale, initialModel, invalidConfirmation, studio, ed
           {visibleJobs.length ? <ul className="generation-jobs">
             {visibleJobs.map((job) => {
               const status = stateLabels[job.state];
+              const video = models[job.modelId].kind === "Video";
+              const preview = job.state === "succeeded" && job.hasOutput;
               return <li key={job.id} className="panel generation-job">
+                {preview && <a className="generation-preview" href={`/api/generation/output/${job.id}`}
+                  target="_blank" rel="noreferrer" aria-label={`${t("Open result", "افتح النتيجة")} · ${models[job.modelId].label}`}>
+                  {video
+                    // The signed result URL is short-lived and workspace-scoped, so the browser renders it directly.
+                    ? <video src={`/api/generation/output/${job.id}`} muted playsInline preload="metadata" aria-hidden="true" />
+                    // eslint-disable-next-line @next/next/no-img-element
+                    : <img src={`/api/generation/output/${job.id}`} alt="" width={96} height={96} loading="lazy" />}
+                </a>}
                 <div><strong>{models[job.modelId].label}</strong><p>{t(status[0], status[1])} · {number.format(job.credits)} {t("credits", "رصيد")}</p></div>
                 {job.state === "succeeded" && <div className="card-actions">
                   <a className="button secondary" href={`/api/generation/output/${job.id}`} target="_blank" rel="noreferrer">

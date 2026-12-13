@@ -1,10 +1,10 @@
-name: Faypik Staging Migration Apply
+name: Filuma Staging Migration Apply
 
 on:
   workflow_dispatch:
     inputs:
       confirm_staging_apply:
-        description: Apply the five reviewed migrations to faypik-staging
+        description: Apply the six reviewed migrations to faypik-staging
         type: boolean
         required: true
         default: false

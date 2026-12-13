@@ -1,4 +1,4 @@
-# Faypik v0.9 cost and credit planning
+# Filuma v0.9 cost and credit planning
 
 USD planning assumptions as of December 3, 2026. These are internal scenarios. Billing offers, provider dispatch, real customer checkout and production registration stay disabled.
 
@@ -42,6 +42,6 @@ Illustrative paid allowance examples are 2,500 credits for $9 and 6,000 credits 
 
 - Credit reservations, reference ownership, plan limits and the global spend reservation are checked before a live job is created. The job and ledger changes commit together, and duplicates reuse the same job. Daily spend ceilings include open work carried from earlier days. Set an additional monthly ceiling and a separate cap at the provider.
 - Model adapters bound output count to one. Image dimensions and Wan frame count/resolution are fixed server-side. Editing reference input is limited to PNG, 2 MB and 1024 pixels per side. Output reservations range from 8 to 32 MiB depending on operation. This limits app storage consumption. Cloud hosting, network egress and retained backups remain separate invoice lines.
-- Estimate the worst billable unit count before approving a price ceiling. Per-compute-second endpoints may cost more than a local estimate. The Faypik ceiling is a reservation based on the verified assumption. It cannot constrain what a provider invoices for one request. Leave unbounded routes unavailable until measured and approved. Store actual cost only after matching the provider request and invoice.
+- Estimate the worst billable unit count before approving a price ceiling. Per-compute-second endpoints may cost more than a local estimate. The Filuma ceiling is a reservation based on the verified assumption. It cannot constrain what a provider invoices for one request. Leave unbounded routes unavailable until measured and approved. Store actual cost only after matching the provider request and invoice.
 - A confirmed failure returns customer credits. An ambiguous provider submission goes to review. Poll retries do not submit a new provider request. A customer can request a fresh quote after a final failure or cancellation. Daily and monthly spend reservations reflect conservatively estimated provider use, including reviewed jobs with unsettled outcomes.
 - Price revisions are append-only through the admin workflow. Seven-day verification still applies. Set a weekly owner review and alert routing. The app emits throttled budget/bad-price events on attempted use. Add provider-side notifications and a calendar reminder for quiet weeks. Keep `FAYPIK_PROVIDER_DISPATCH_PAUSED=true` until activation is separately approved.

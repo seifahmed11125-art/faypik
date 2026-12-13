@@ -5,7 +5,7 @@ import "../globals.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.FAYPIK_APP_ORIGIN ?? "http://localhost:3000"),
-  title: { default: "faypik", template: "%s · faypik" },
+  title: { default: "filuma", template: "%s · filuma" },
   description: "A creative workspace for visual references, prompts and projects.",
   icons: { icon: "/brand/favicon.png" },
 };

@@ -1,5 +1,5 @@
 envVarGroups:
-  - name: faypik-server
+  - name: filuma-server
     envVars:
       - key: NODE_VERSION
         value: 24.22.3
@@ -38,7 +38,7 @@ envVarGroups:
 
 services:
   - type: web
-    name: faypik
+    name: filuma
     runtime: node
     plan: 0.5c-512mb
     region: frankfurt
@@ -47,12 +47,12 @@ services:
     startCommand: npm run start -- --hostname 0.0.0.0
     healthCheckPath: /api/health
     envVars:
-      - fromGroup: faypik-server
+      - fromGroup: filuma-server
 
   # Create these workers only at the corresponding approved launch gate.
   # Each is a separately billed service when provisioned.
   # type: worker
-  # name: faypik-generation
+  # name: filuma-generation
   # runtime: node
   # plan: 0.5c-512mb
   # region: frankfurt
@@ -60,10 +60,10 @@ services:
   # buildCommand: npm ci --include=dev
   # startCommand: npm run worker
   # envVars:
-  #   - fromGroup: faypik-server
+  #   - fromGroup: filuma-server
   #
   # type: worker
-  # name: faypik-billing
+  # name: filuma-billing
   # runtime: node
   # plan: 0.5c-512mb
   # region: frankfurt
@@ -71,4 +71,4 @@ services:
   # buildCommand: npm ci --include=dev
   # startCommand: npm run worker:billing
   # envVars:
-  #   - fromGroup: faypik-server
+  #   - fromGroup: filuma-server

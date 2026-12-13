@@ -21,7 +21,7 @@ export async function GET(request: Request) {
         const hash = createHash("sha256").update(token).digest("hex");
         await database()`insert into private.recovery_sessions (digest,user_id,expires_at) values
           (${hash}, ${data.user.id}, now() + interval '10 minutes')`;
-        (await cookies()).set("faypik-recovery", token, { httpOnly: true, secure: secureCookies(), sameSite: "strict", path: "/", maxAge: 600 });
+        (await cookies()).set("filuma-recovery", token, { httpOnly: true, secure: secureCookies(), sameSite: "strict", path: "/", maxAge: 600 });
       }
     }
     const destination = new URL(recovery ? "/en/account" : "/en/generate", origin);
