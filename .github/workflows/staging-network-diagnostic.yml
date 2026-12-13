@@ -6,7 +6,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: filuma-staging-network-diagnostic
+  group: faypik-staging-network-diagnostic
   cancel-in-progress: false
 
 jobs:

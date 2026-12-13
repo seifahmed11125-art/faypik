@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 test("hero search, favorites and the migrated storage key survive navigation and reload", async ({ page }) => {
   await page.addInitScript(() => window.localStorage.setItem("faypik-saved", "[9]"));
-  await page.goto("/");
+  await page.goto("/en/explore");
   await expect(page.getByRole("heading", { name: "Create beyond vision." })).toBeVisible();
   await page.getByRole("searchbox", { name: "Search visual assets" }).fill("architecture");
   await page.getByRole("button", { name: "Search", exact: true }).click();
@@ -68,7 +68,7 @@ test("pricing defaults to USD with the four published plans and keeps Arabic dir
 
 test("mobile menu supports keyboard dismissal and navigation at 360 pixels", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
-  await page.goto("/en");
+  await page.goto("/en/explore");
   const trigger = page.getByRole("button", { name: "Open menu" });
   await trigger.click();
   await expect(page.getByRole("dialog", { name: "Navigation" })).toBeVisible();
@@ -85,7 +85,7 @@ test("workspace layouts avoid horizontal overflow in English and Arabic", async 
   for (const width of [360, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     for (const locale of ["en", "ar"]) {
-      for (const route of ["", "/image", "/video", "/models", "/pricing", "/projects", "/tools", "/library", "/account", "/billing", "/files", "/privacy"]) {
+      for (const route of ["", "/explore", "/image", "/video", "/models", "/pricing", "/projects", "/tools", "/library", "/account", "/billing", "/files", "/privacy"]) {
         await page.goto(`/${locale}${route}`);
         await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
         expect(await page.evaluate(() => document.documentElement.scrollWidth), `${locale}${route} at ${width}px`).toBe(width);
@@ -101,4 +101,25 @@ test("the studio uses the shared backend with the provider off by default", asyn
   const response = await request.get("/api/generation");
   expect(response.status()).toBe(503);
   expect(await response.json()).toEqual({ error: "generation_disabled" });
+});
+
+test("public landing page explains the product and opens the workspace", async ({ page }) => {
+  await page.goto("/en");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Create beyond");
+  await expect(page.getByRole("link", { name: "Start free with 100 credits" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Connected today" })).toBeVisible();
+  await expect(page.locator(".sidebar")).toHaveCount(0);
+  await page.getByRole("link", { name: "Models", exact: true }).first().click();
+  await expect(page).toHaveURL(/\/en\/models$/);
+});
+
+test("smart model selector recommends connected models and labels unavailable upgrades", async ({ page }) => {
+  await page.goto("/en/models");
+  const selector = page.getByRole("region", { name: "Smart model selector" });
+  await expect(selector.getByRole("heading", { name: "FLUX.1 Schnell" })).toBeVisible();
+  await selector.getByLabel("What are you making?").selectOption("motion");
+  await expect(selector.getByRole("heading", { name: "Wan 2.2" })).toBeVisible();
+  await selector.getByLabel("Quality target").selectOption("final");
+  await expect(selector.getByRole("heading", { name: "Veo 3.1" })).toBeVisible();
+  await expect(selector.getByRole("button", { name: "Unavailable until verified" })).toBeDisabled();
 });

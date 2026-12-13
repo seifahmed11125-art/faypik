@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm_staging_apply:
-        description: Apply the five reviewed migrations to filuma-staging
+        description: Apply the six reviewed migrations to faypik-staging
         type: boolean
         required: true
         default: false
@@ -13,14 +13,14 @@ permissions:
   contents: read
 
 concurrency:
-  group: filuma-staging-migration-preflight
+  group: faypik-staging-migration-preflight
   cancel-in-progress: false
 
 jobs:
   apply:
     if: github.ref == 'refs/heads/main' && inputs.confirm_staging_apply
     runs-on: ubuntu-latest
-    environment: filuma-staging
+    environment: faypik-staging
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5

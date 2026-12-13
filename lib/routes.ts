@@ -36,6 +36,11 @@ export const label = (locale: Locale, route: Route) => pick(locale, routeLabels[
 
 export function href(locale: Locale, route: Route, query?: Record<string, string>) {
   const search = query ? new URLSearchParams(query).toString() : "";
-  const path = route === "explore" ? `/${locale}` : `/${locale}/${route}`;
+  const path = `/${locale}/${route}`;
   return search ? `${path}?${search}` : path;
+}
+
+/** Public marketing home. The workspace lives at /{locale}/explore. */
+export function home(locale: Locale) {
+  return `/${locale}`;
 }

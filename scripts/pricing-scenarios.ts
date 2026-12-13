@@ -1,37 +1,54 @@
-import { creditPacks, modelCredits, modelProviderCost, monthlyEgpPerUsd, netRevenue, plans, scenarios, worstCaseCost } from "../lib/pricing";
+import {
+  creditPacks, modelCredits, modelProviderCost, planMargin, plans, scenarios, monthlyEgpPerUsd,
+  netContribution, netRevenue, worstCostPerCredit, planningEgpPerUsd,
+} from "../lib/pricing";
 
 const usd = (value: number) => `$${value.toFixed(2)}`;
 const pct = (value: number) => `${(value * 100).toFixed(1)}%`;
 
-console.log("Filuma pricing scenarios (one credit = $0.01 listed value)\n");
-console.log("plan      usd    egp   credits  net after fees  worst cost  margin");
+console.log("Filuma pricing — one credit = $0.01 listed value; planning EGP/USD =", planningEgpPerUsd);
+console.log(`Worst provider cost per credit used in stress tests: $${worstCostPerCredit}\n`);
+
+console.log("PLAN MARGINS AFTER PAYMENT FEES, INFRASTRUCTURE AND FULL CREDIT USE");
+console.log("plan      usd   egp    gross$   net$   worst$   margin$  marginEGP");
 for (const plan of plans) {
-  const net = netRevenue(plan.usd);
-  const cost = worstCaseCost(plan.id);
+  if (plan.usd === 0) {
+    console.log(`${plan.id.padEnd(9)} ${"0".padStart(4)} ${"0".padStart(5)}        -       -        -         -          -`);
+    continue;
+  }
+  const usdMargin = planMargin(plan.id, "USD");
+  const egpMargin = planMargin(plan.id, "EGP");
   console.log(
-    `${plan.id.padEnd(9)} ${usd(plan.usd).padStart(6)} ${String(plan.egp).padStart(6)} ${String(plan.credits).padStart(8)} ${usd(net).padStart(15)} ${usd(cost).padStart(11)} ${plan.usd ? pct((net - cost) / net).padStart(7) : "      -"}`,
+    `${plan.id.padEnd(9)} ${String(plan.usd).padStart(4)} ${String(plan.egp).padStart(5)} ${usd(usdMargin.revenue).padStart(9)} ${usd(usdMargin.net).padStart(6)} ${usd(usdMargin.cost).padStart(8)} ${pct(usdMargin.margin).padStart(8)} ${pct(egpMargin.margin).padStart(10)}`,
   );
 }
 
-console.log("\nper-plan output capacity (current connected models)");
+console.log("\nPER-MODEL GROSS MARGIN AT THE PUBLISHED CREDIT PRICE");
+for (const id of Object.keys(modelCredits) as (keyof typeof modelCredits)[]) {
+  const revenue = modelCredits[id] * 0.01;
+  const cost = modelProviderCost[id];
+  console.log(`${id.padEnd(13)} ${String(modelCredits[id]).padStart(4)} credits  ${usd(revenue).padStart(6)} revenue  ${usd(cost).padStart(7)} cost  ${pct((revenue - cost) / revenue).padStart(7)}`);
+}
+
+console.log("\nOUTPUT CAPACITY PER PLAN ON CONNECTED MODELS");
 for (const plan of plans.filter((item) => item.credits > 0)) {
-  const images = Math.floor(plan.credits / modelCredits["flux-schnell"]);
-  const clips = Math.floor(plan.credits / modelCredits["wan-22"]);
-  console.log(`${plan.id.padEnd(9)} ${String(images).padStart(5)} FLUX images   ${String(clips).padStart(3)} × 5s Wan clips`);
+  const parts = (Object.keys(modelCredits) as (keyof typeof modelCredits)[]).map((id) => `${Math.floor(plan.credits / modelCredits[id])}× ${id}`);
+  console.log(`${plan.id.padEnd(9)} ${plan.credits.toLocaleString("en-US").padStart(7)} credits → ${parts.join(" · ")}`);
 }
 
-const worstCostPerCredit = Math.max(...Object.keys(modelCredits).map((id) => modelProviderCost[id as keyof typeof modelProviderCost] / modelCredits[id as keyof typeof modelCredits]));
-
-console.log("\ncredit pack value (worst-case mix at $" + worstCostPerCredit.toFixed(5) + " cost/credit)");
+console.log("\nCREDIT PACKS");
 for (const pack of creditPacks) {
-  const perCredit = pack.usd / pack.credits;
-  const margin = (pack.usd - pack.credits * worstCostPerCredit) / pack.usd;
-  console.log(`${String(pack.credits).padStart(6)} credits ${usd(pack.usd).padStart(7)}  ${usd(perCredit).padStart(8)}/credit  ${pct(margin)} worst-case margin`);
+  const revenue = pack.usd;
+  const net = netContribution(revenue);
+  const cost = pack.credits * worstCostPerCredit;
+  console.log(`${String(pack.credits).padStart(6)} credits ${usd(revenue).padStart(7)}  net ${usd(net).padStart(6)}  worst ${usd(cost).padStart(6)}  margin ${pct((net - cost) / net)}`);
 }
 
-console.log("\nEGP is a regional target, not a conversion:");
-for (const item of monthlyEgpPerUsd()) {
-  console.log(`${item.plan.padEnd(9)} ${item.rate.toFixed(0)} EGP per USD of list price`);
-}
+console.log("\nEGP REGIONAL TARGET (per USD of list price)");
+for (const item of monthlyEgpPerUsd()) console.log(`${item.plan.padEnd(9)} ${item.rate.toFixed(1)} EGP/USD`);
 
-console.log("\nscenario margins:", scenarios().map((item) => `${item.plan} ${pct(item.margin)}`).join(" · "));
+const cheapest = plans.filter((item) => item.usd > 0).sort((a, b) => a.usd - b.usd)[0];
+console.log(`\nLowest paid plan: ${cheapest.id} ${usd(cheapest.usd)} / ${cheapest.egp} EGP, ${cheapest.credits} credits, margin ${pct(planMargin(cheapest.id, "USD").margin)} (USD) / ${pct(planMargin(cheapest.id, "EGP").margin)} (EGP).`);
+
+console.log("\nALL SCENARIOS:", scenarios().map((item) => `${item.plan}/${item.currency} ${pct(item.margin)}`).join(" · "));
+console.log(`Revenue helper check: $19 net of fees = ${usd(netRevenue(19))}`);

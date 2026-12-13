@@ -8,6 +8,7 @@ import { href, pick, type Locale } from "../lib/routes";
 import { allModels, availableModels, statusLabel, type ModelEntry } from "../lib/models";
 import { useProjects, type Draft } from "../lib/local-store";
 import { Generation } from "./generation";
+import { SmartModelSelector } from "./model-selector";
 import { changeWorkspace, useCloudWorkspace } from "./cloud-workspace";
 import { PageHeading } from "./shell";
 
@@ -27,6 +28,7 @@ export function Models({ locale }: { locale: Locale }) {
       <PageHeading title={t("Model Hub", "دليل النماذج")}
         description={t("Use the models that are connected today, and see what is coming next without guessing.", "استخدم النماذج المتصلة فعليًا، وشوف القادم بدون تخمين.")} />
       <p className="notice">{t("Only models marked “Available now” can generate. Everything else is a documented candidate awaiting provider verification, rights and pricing.", "النماذج المعلّمة «متاح الآن» فقط هي اللي بتولّد. الباقي دليل مرشحين في انتظار التحقق من المزود والحقوق والتسعير.")}</p>
+      <SmartModelSelector locale={locale} />
       <div className="toolbar">
         <div className="filters" aria-label={t("Model availability", "توافر النماذج")}>
           {([["available", "Available", "متاح"], ["all", "All models", "كل النماذج"]] as const).map(([value, en, ar]) =>

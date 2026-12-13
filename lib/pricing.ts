@@ -5,7 +5,7 @@ import type { ModelId } from "./generation";
  *
  * The database is the billing source of truth: `private.billing_offers` must contain an offer that
  * matches a plan below before checkout can be enabled. This module is the catalogue the product,
- * the marketing page and the margin scenarios read from, so a price is only ever written once.
+ * the marketing page, the margin scenarios and the admin review read from, so a price is written once.
  *
  * Rules:
  * - USD is the base price. EGP is an independent regional target for purchasing power, never an FX
@@ -15,11 +15,19 @@ import type { ModelId } from "./generation";
  * - No plan offers unlimited generation.
  */
 
-export const planIds = ["free", "starter", "creator", "studio"] as const;
+export const planIds = ["free", "lite", "starter", "creator", "studio"] as const;
 export type PlanId = (typeof planIds)[number];
 
 export const creditUsd = 0.01;
 export const targetMarkup = 2.4;
+
+/** Planning values used for margin scenarios, not customer-facing claims. */
+export const paymentFeeRate = 0.0275;
+export const paymentFeeFixedUsd = 0.06;
+export const infraPerAccountUsd = 0.6;
+export const planningEgpPerUsd = 50;
+/** Worst observed provider cost per credit across connected and planned models (Veo 5s / 240). */
+export const worstCostPerCredit = 0.0042;
 
 export type Plan = {
   id: PlanId;
@@ -35,7 +43,7 @@ export type Plan = {
   watermark: boolean;
   commercial: boolean;
   priority: boolean;
-  audience: [string, string];
+  audience: readonly [string, string];
 };
 
 export const plans: readonly Plan[] = [
@@ -46,22 +54,28 @@ export const plans: readonly Plan[] = [
     audience: ["Try the studio with a one-time welcome grant.", "جرّب الاستوديو برصيد ترحيبي لمرة واحدة."],
   },
   {
-    id: "starter", name: ["Starter", "البداية"], usd: 19, egp: 799, credits: 1900, welcomeCredits: 0,
-    dailyJobs: 25, parallel: 1, maxImage: "2048", videoAudio: false, watermark: false,
+    id: "lite", name: ["Lite", "لايت"], usd: 9, egp: 399, credits: 900, welcomeCredits: 0,
+    dailyJobs: 15, parallel: 1, maxImage: "2048", videoAudio: false, watermark: false,
+    commercial: true, priority: false,
+    audience: ["A low entry price for students and side projects.", "سعر بداية منخفض للطلبة والمشاريع الجانبية."],
+  },
+  {
+    id: "starter", name: ["Starter", "البداية"], usd: 19, egp: 849, credits: 1900, welcomeCredits: 0,
+    dailyJobs: 30, parallel: 1, maxImage: "2048", videoAudio: false, watermark: false,
     commercial: true, priority: false,
     audience: ["Freelancers and first-time creators.", "المستقلون وصناع المحتوى الجدد."],
   },
   {
-    id: "creator", name: ["Creator", "المحترف"], usd: 39, egp: 1599, credits: 3900, welcomeCredits: 0,
+    id: "creator", name: ["Creator", "المحترف"], usd: 39, egp: 1699, credits: 3900, welcomeCredits: 0,
     dailyJobs: 60, parallel: 2, maxImage: "4096", videoAudio: true, watermark: false,
     commercial: true, priority: false,
     audience: ["Designers shipping client work every week.", "المصممون الذين ينشرون أعمال عملاء أسبوعيًا."],
   },
   {
-    id: "studio", name: ["Studio", "الاستوديو"], usd: 149, egp: 5999, credits: 14900, welcomeCredits: 0,
-    dailyJobs: 150, parallel: 3, maxImage: "4096", videoAudio: true, watermark: false,
+    id: "studio", name: ["Studio", "الاستوديو"], usd: 99, egp: 4299, credits: 9900, welcomeCredits: 0,
+    dailyJobs: 120, parallel: 3, maxImage: "4096", videoAudio: true, watermark: false,
     commercial: true, priority: true,
-    audience: ["Teams and agencies with campaign volume.", "الفرق والوكالات ذات حجم الحملات الكبير."],
+    audience: ["Small teams and agencies running campaigns.", "الفرق الصغيرة والوكالات التي تدير حملات."],
   },
 ] as const;
 
@@ -98,21 +112,19 @@ export const plannedModelCostUsd = {
   video5sFast: 0.56,
 };
 
-export const paymentFeeRate = 0.0275;
-export const paymentFeeFixedUsd = 0.06;
-
 export function plan(id: PlanId) {
   const found = plans.find((item) => item.id === id);
   if (!found) throw new Error("unknown_plan");
   return found;
 }
 
-export function outputsPerPlan(id: PlanId, credits: number) {
-  return Math.floor(plan(id).credits / credits);
-}
-
 export function creditPriceUsd(credits: number) {
   return credits * creditUsd;
+}
+
+export function outputsPerPlan(id: PlanId, credits: number) {
+  const price = plan(id).credits;
+  return credits > 0 ? Math.floor(price / credits) : 0;
 }
 
 /** Net revenue after payment fees for one paid subscription or pack. */
@@ -120,25 +132,46 @@ export function netRevenue(usd: number) {
   return Math.max(0, usd - (usd * paymentFeeRate + paymentFeeFixedUsd));
 }
 
-/** Worst-case provider cost if every credit is spent on the most expensive per-credit model. */
-export function worstCaseCost(id: PlanId, costPerCredit = modelProviderCost["wan-22"] / modelCredits["wan-22"]) {
-  return plan(id).credits * costPerCredit;
+/** Contribution after payment fees and the planning infrastructure allowance per account. */
+export function netContribution(usd: number) {
+  return netRevenue(usd) - infraPerAccountUsd;
 }
 
-export type Scenario = {
-  plan: PlanId;
-  usd: number;
-  net: number;
-  cost: number;
-  margin: number;
-};
+/** Worst-case provider cost if every credit is spent on the most expensive connected model. */
+export function worstCaseCost(id: PlanId) {
+  return plan(id).credits * worstCostPerCredit;
+}
+
+/** Margin for a plan in a given currency, after fees, infrastructure and worst-case usage. */
+export function planMargin(id: PlanId, currency: "USD" | "EGP") {
+  const item = plan(id);
+  if (item.usd === 0) return { revenue: 0, net: 0, cost: 0, margin: 0 };
+  const grossUsd = currency === "USD" ? item.usd : item.egp / planningEgpPerUsd;
+  const net = netContribution(grossUsd);
+  const cost = worstCaseCost(id);
+  return { revenue: grossUsd, net, cost, margin: net > 0 ? (net - cost) / net : 0 };
+}
+
+/** Gross margin of one generation at its published credit price. */
+export function modelMargin(id: ModelId) {
+  const revenue = modelCredits[id] * creditUsd;
+  const cost = modelProviderCost[id];
+  return { revenue, cost, margin: (revenue - cost) / revenue };
+}
+
+/** Gross margin for a planned model quoted at a given credit price and provider cost. */
+export function plannedMargin(credits: number, costUsd: number) {
+  const revenue = credits * creditUsd;
+  return { revenue, cost: costUsd, margin: (revenue - costUsd) / revenue };
+}
+
+export type Scenario = { plan: PlanId; currency: "USD" | "EGP"; gross: number; net: number; cost: number; margin: number };
 
 export function scenarios(): Scenario[] {
-  return plans.filter((item) => item.usd > 0).map((item) => {
-    const net = netRevenue(item.usd);
-    const cost = worstCaseCost(item.id);
-    return { plan: item.id, usd: item.usd, net, cost, margin: (net - cost) / net };
-  });
+  return plans.flatMap((item) => item.usd === 0 ? [] : (["USD", "EGP"] as const).map((currency) => {
+    const result = planMargin(item.id, currency);
+    return { plan: item.id, currency, gross: result.revenue, net: result.net, cost: result.cost, margin: result.margin };
+  }));
 }
 
 export function monthlyEgpPerUsd() {

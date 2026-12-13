@@ -1,6 +1,6 @@
 # filuma — Creative workspace
 
-**v0.10 (10 December 2026):** Start with [STATUS_AR.md](STATUS_AR.md) for the current state, the competitive gap and the roadmap. Naming options are in [NAMING.md](NAMING.md), and the USD-first pricing and high-quality model limits are in [PRICING_PLAN.md](PRICING_PLAN.md). This pass adds result previews in generation history, complete error messaging, and a correct content policy for signed output links. `lint`, `typecheck`, `build` and the browser suite pass; review captures are in `docs/review-2026-12-10/`.
+**v0.12 (13 December 2026):** Filuma now has a public landing page, a Smart Model Selector, five published plans with a $9 Lite entry tier, and verified migration tests. Start with [MILESTONE_2_FILUMA.md](MILESTONE_2_FILUMA.md), the [changelog](CHANGELOG.md), [pricing](PRICING_PLAN.md) and [competitor study](COMPETITORS.md). The workspace lives at `/{locale}/explore`; `/{locale}` is the marketing home.
 
 **v0.9:** See the [audit](AUDIT.md), [deployment guide](DEPLOYMENT.md), [provider comparison](AI_PROVIDERS.md), [cost model](COST_MODEL.md) and [test report](TEST_REPORT.md).
 
