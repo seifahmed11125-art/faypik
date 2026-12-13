@@ -114,6 +114,22 @@ test("public landing page explains the product and opens the workspace", async (
   await expect(page).toHaveURL(/\/en\/models$/);
 });
 
+test("landing demo opens the matching Image and Video Studio previews", async ({ page }) => {
+  await page.goto("/en");
+  await page.getByRole("tab").last().click();
+  await expect(page.getByRole("link", { name: "Open in studio" })).toHaveAttribute("href", "/en/video");
+  await page.getByRole("button", { name: "EGP", exact: true }).click();
+  await expect(page.locator(".landing-price strong").first()).toHaveText("0 EGP");
+  const launch = page.getByRole("link", { name: "Try in studio" });
+  await launch.click();
+  await expect(page.getByRole("heading", { name: "Your canvas is ready" })).toBeVisible();
+  await page.goto("/en");
+  await page.getByRole("button", { name: /Wan 2.2/ }).click();
+  await expect(page.locator(".wb-quote-bar")).toContainText("50 credits");
+  await launch.click();
+  await expect(page.getByRole("heading", { name: "Your shot starts here" })).toBeVisible();
+});
+
 test("smart model selector recommends connected models and labels unavailable upgrades", async ({ page }) => {
   await page.goto("/en/models");
   const selector = page.getByRole("region", { name: "Smart model selector" });

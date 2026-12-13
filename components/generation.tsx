@@ -226,7 +226,7 @@ function GenerationPanel({ locale, initialModel, invalidConfirmation, studio, ed
       {issue && <p className="notice" role="alert">{t(errorText[0], errorText[1])}</p>}
       {message && <p className="notice" role="status">{message}</p>}
       {loading && <p role="status">{t("Loading workspace…", "جاري تحميل مساحة العمل…")}</p>}
-      {!summary && !signedOut && (reviewOnly || issue === "generation_disabled") && <StudioPreview locale={locale} studio={studio} />}
+      {!summary && !signedOut && (reviewOnly || issue === "generation_disabled") && <StudioPreview locale={locale} kind={studio} />}
       {signedOut && <form className="panel form-stack account-form" onSubmit={signIn}>
         <h2>{t("Sign in to your workspace", "سجّل الدخول لمساحة عملك")}</h2>
         <label>{t("Email", "البريد الإلكتروني")}<input name="email" type="email" required maxLength={254} autoComplete="email" /></label>
