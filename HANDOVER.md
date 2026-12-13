@@ -93,6 +93,16 @@ Lighthouse (indexing on): mobile 100/100/100/100 (LCP 1.52s, CLS 0) · desktop 1
 - Pricing, Smart Model Selector changes, AI tool discovery and model or licence reviews are separate milestones. No new inference model was verified in this UI pass.
 
 
+## Milestone 2 · Pricing and Smart Model Selector · PR #8
+
+- USD and EGP prices, billing and payment flags are unchanged. Both views share published Filuma credits per single-output job. Capacity assumes the entire selected balance and remains subject to daily limits and server quotes. Sandbox uses separate credits. No automated monthly balance reset or credit expiry was found. Confirm launch terms, entitlement expiry and refunds before sale.
+- FREE covers local editing. FAST covers Schnell. BALANCED covers specialized jobs. PREMIUM examples remain planned without invented quotes. No new model integrations. A reference can only be dropped through explicit user choice.
+- The current [Schnell](https://fal.ai/models/fal-ai/flux/schnell) and [Dev image editing](https://fal.ai/models/fal-ai/flux/dev/image-to-image) presets stay within one billed megapixel ($0.003 and $0.03 respectively). [Wan 2.2](https://fal.ai/models/fal-ai/wan/v2.2-a14b/text-to-video) lists $0.04/s at 480p. At 81 frames and 16 fps this implies $0.2025 before billing rounding. Verify invoiced units before enabling other durations. [BiRefNet](https://fal.ai/models/fal-ai/birefnet) and [AuraSR](https://fal.ai/models/fal-ai/aura-sr) need measured compute costs. Keep unverified live quotes blocked.
+- $9 Lite sits below [Runway Standard](https://runway.com/pricing) at $15 monthly. Compare output costs before adjusting margins, since [Magnific](https://www.magnific.com/pricing) also offers annual credit pools. Credits are platform-specific.
+- Before activation verify provider rights, server caps, concurrency, duplicate deductions, refunds, abuse controls and expensive job confirmation. Keep automatic top-ups off. Existing reference persistence, video duration and advanced settings handoff work remains deferred.
+- Review captures in docs/review-pricing. Local production build, lint, typecheck and 8 targeted browser tests passed. Lighthouse 13.8.0 measured 100 on mobile pricing and 100 on desktop Model Hub in single local runs.
+
+
 ## 5) Key files
 
 `app/[locale]/[[...slug]]/page.tsx` (landing + routes) · `components/landing.tsx` · `components/studio-preview.tsx` · `components/generation.tsx` · `lib/pricing.ts` · `lib/models.ts` · `lib/brand-kit.ts` · `lib/campaign.ts` · `lib/server/jobs.ts` · `lib/server/provider.ts` · `supabase/migrations/*` · `scripts/test-migrations.ts` · `MILESTONE_4_FILUMA.md` · `COMPETITORS.md` · `PRICING_PLAN.md`

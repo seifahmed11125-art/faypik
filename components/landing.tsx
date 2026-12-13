@@ -42,7 +42,7 @@ export function Landing({ locale }: { locale: Locale }) {
     [
       Wallet,
       t("Transparent credits", "أرصدة واضحة"),
-      t("One credit is $0.01 of listed value. Every model price is published before it runs, and paid credits don't expire.", "الرصيد = ٠٫٠١ دولار من القيمة المعلنة. سعر كل موديل معلن قبل التشغيل، والأرصدة المدفوعة لا تنتهي."),
+      t("One credit is $0.01 of listed value. Check the credit calculator for estimates and current balance rules.", "الرصيد = ٠٫٠١ دولار من القيمة المعلنة. راجع حاسبة الرصيد للتقديرات وقواعد الاحتفاظ بالرصيد."),
     ],
     [
       Globe2,

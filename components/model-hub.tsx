@@ -83,7 +83,7 @@ export function Models({ locale }: { locale: Locale }) {
 
   return <div className="hub">
     <h1>{t("Model Hub", "دليل النماذج")}</h1>
-    <SmartModelSelector locale={locale} />
+    <SmartModelSelector locale={locale} live={live} />
     <div className="hub-bar">
       <div className="filters edit-filters" role="group" aria-label={t("Model type","نوع النموذج")}>
         {([["All","الكل"],["Image","صورة"],["Video","فيديو"]] as const).map(([en,ar]) =>
