@@ -13,7 +13,8 @@ import { href, pick, type Locale } from "../lib/routes";
 import { useBrandKit } from "./brand-store";
 import { changeWorkspace, useCloudWorkspace } from "./cloud-workspace";
 import { imageDraft } from "./draft-transfer";
-import { brandStyle, Composition, samples, Signature } from "./identity";
+import { campaignDesign, saveDesigns } from "../lib/design";
+import { artwork, brandStyle, Composition, samples, Signature } from "./identity";
 
 type Concept = CampaignDraft & { title: string; layout: number; offset: number; originalPrompt: string; draftId: string };
 const engine = models["flux-schnell"];
@@ -70,6 +71,20 @@ export function CampaignPage({ locale }: { locale: Locale }) {
     return [item.prompt.trim(), item.title.trim(), item.headline.trim() && t("Headline: ","العنوان: ") + item.headline.trim()].filter(Boolean).join("\n");
   }
 
+  function design(item: Concept) {
+    return campaignDesign(kit,media.logo,locale,artwork(media,item.offset),item);
+  }
+
+  async function openCanvas(item: Concept) {
+    setBusy(true);
+    try {
+      const copy={...design(item),id:crypto.randomUUID()};
+      await saveDesigns([copy]);
+      router.push(href(locale,"canvas",{design:copy.id}));
+    } catch { setMessage(t("Local storage unavailable.","التخزين المحلي غير متاح.")); }
+    finally {setBusy(false);}
+  }
+
   async function save(items: Concept[]) {
     if (!target || !canSave || !items.length || items.some(item => !item.prompt.trim())) return;
     setBusy(true);
@@ -94,6 +109,11 @@ export function CampaignPage({ locale }: { locale: Locale }) {
           return {...project,drafts:[...retained,...records]};
         }));
         if (!ok || !found) throw new Error("draft_failed");
+      }
+      try { await saveDesigns(items.map(design)); }
+      catch {
+        setMessage(t("Project drafts saved, but local layouts could not be stored.","حُفظت المسودات وتعذّر حفظ التصاميم محليًا."));
+        return;
       }
       setMessage(t(`Saved ${records.length} ${records.length === 1 ? "draft" : "drafts"} to ${target.name}.`, `تم حفظ ${records.length} مسودة في ${target.name}.`));
     } catch {
@@ -170,7 +190,7 @@ export function CampaignPage({ locale }: { locale: Locale }) {
       <div className="id-line"><h2>{t("Campaign drafts","مسودات الحملة")}</h2>
         <button className="button primary" disabled={!canSave || drafts.some(d=>!d.prompt.trim())} onClick={() => void save(drafts)}><Save size={16}/>{t("Save campaign","حفظ الحملة")}</button>
       </div>
-      <p className="fine-print">{t("Projects store image prompts, concepts, headlines and ratios. Layouts stay in this editor.","تُحفظ أوصاف الصور والأفكار والعناوين والمقاسات في المشروع. التخطيطات تبقى في المحرر.")}</p>
+      <p className="fine-print">{t("Projects store image prompts, concepts, headlines and ratios. Editable layouts are saved in Canvas on this browser.","تُحفظ أوصاف الصور والأفكار والعناوين والمقاسات في المشروع. تُحفظ التصاميم القابلة للتعديل في لوحة التصميم على هذا المتصفح.")}</p>
       {message && <p role="status" className="id-message">{message}</p>}
       <div className="id-cards">
         {drafts.map(item => <article key={item.id} className="campaign-card">
@@ -183,6 +203,7 @@ export function CampaignPage({ locale }: { locale: Locale }) {
           <label>{t("Concept","التوجه")}<input maxLength={80} dir="auto" value={item.title} onChange={e => edit(item.id,{title:e.target.value})}/></label>
           <label>{t("Headline","العنوان")}<input maxLength={100} dir="auto" value={item.headline} onChange={e => edit(item.id,{headline:e.target.value})}/></label>
           <label>{t("Prompt","البرومبت")}<textarea dir="auto" rows={4} maxLength={3700} value={item.prompt} onChange={e => edit(item.id,{prompt:e.target.value})}/></label>
+          <button className="button secondary" disabled={busy} onClick={()=>void openCanvas(item)}>{t("Open in Canvas","افتح في لوحة التصميم")}<ArrowUpRight size={15}/></button>
           <div className="card-actions">
             <button className="id-icon" aria-label={t("Copy","انسخ")} onClick={() => void copy(item)}>{copied===item.id ? <Check size={16}/> : <Copy size={16}/>}</button>
             <button className="button secondary" disabled={!canSave || !item.prompt.trim()} onClick={() => void save([item])}>{t("Save as draft","احفظ كمسودة")}</button>

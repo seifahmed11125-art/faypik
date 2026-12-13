@@ -8,6 +8,8 @@ import { Library } from "../../../components/library";
 import { Models, Studio } from "../../../components/studio";
 import { Projects, Tools } from "../../../components/workspace";
 import { Brand } from "../../../components/brand";
+import { CanvasEditor } from "../../../components/canvas-editor";
+import { ImageTools } from "../../../components/image-tools";
 import { CampaignPage } from "../../../components/campaign";
 import { PromptLibrary } from "../../../components/prompts";
 import { Account, Admin, Billing, Files, Pricing } from "../../../components/commerce";
@@ -58,6 +60,8 @@ export default async function Page({ params }: PageProps<"/[locale]/[[...slug]]"
     saved: <Library locale={locale} saved />,
     image: <Studio locale={locale} kind="Image" />,
     video: <Studio locale={locale} kind="Video" />,
+    canvas: <CanvasEditor locale={locale} />,
+    "image-tools": <ImageTools locale={locale} />,
     campaign: <CampaignPage locale={locale} />,
     prompts: <PromptLibrary locale={locale} />,
     brand: <Brand locale={locale} />,

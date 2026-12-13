@@ -141,6 +141,7 @@ export function Tools({ locale, route }: { locale: Locale; route: keyof typeof t
     const active = editing.find(([id]) => id === selected);
     return <>
       <PageHeading title={active ? t(active[1], active[2]) : label(locale, route)} description={descriptions.tools} />
+      <p className="notice"><Link className="inline-link" href={href(locale,"image-tools")}>{t("Free image tools", "أدوات الصور المجانية")}</Link> · {t("Local crop, resize and conversion. AI operations below may require credits.", "قص وتغيير حجم وتحويل محلي. أدوات الذكاء الاصطناعي أدناه قد تتطلب رصيدًا.")}</p>
       <div className="card-grid">
         {editing.map(([id, en, ar, Icon]) => <article className="panel" key={id}>
           <span className="tool-icon"><Icon size={20} /></span><h2>{t(en, ar)}</h2>

@@ -1,12 +1,14 @@
 "use client";
 
-import { useSearchParams } from "next/navigation";
+import { blank, layer, saveDesigns } from "../lib/design";
+import { importImage } from "../lib/raster";
+import { useRouter, useSearchParams } from "next/navigation";
 import { transferredPrompt } from "./draft-transfer";
 import { works } from "../lib/art-directions";
 import Image from "next/image";
 import Link from "next/link";
 import { Aperture, Camera, Check, Clapperboard, Grid3X3, History, ImagePlus, Layers, Palette, Scan, Sparkles, Sun, X } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { brandPrompt, isBrandKitReady } from "../lib/brand-kit";
 import { advancedCapabilities, isModel, models, needsPrompt, referenceLimit, type ModelId } from "../lib/generation";
 import type { Draft } from "../lib/local-store";
@@ -38,6 +40,7 @@ export function CreativeStudio({ locale, kind, initial, requestedModel, onEdit, 
   const preferred = initial?.model ?? requestedModel;
   const first = available.find(id => id === preferred || models[id].label === preferred) ?? available[0];
   const initialRatios: readonly string[] = models[first].ratios;
+  const router = useRouter();
   const query = useSearchParams();
   const artwork = !initial && works.find(work => String(work.id) === query.get("art") && work.video === video);
   const ratioHint = initial?.ratio ?? query.get("ratio") ?? "";
@@ -54,6 +57,7 @@ export function CreativeStudio({ locale, kind, initial, requestedModel, onEdit, 
   const caps = advancedCapabilities[model];
   const cost = modelCredits[model] * count;
   const { kit } = useBrandKit();
+  const localFile = useRef<File | null>(null);
   const [fileUrl, setFileUrl] = useState("");
   const [error, setError] = useState("");
   const [grid, setGrid] = useState(false);
@@ -92,8 +96,22 @@ export function CreativeStudio({ locale, kind, initial, requestedModel, onEdit, 
       setError(t("Choose a PNG, JPEG or WebP up to 2 MB.", "اختر PNG أو JPEG أو WebP حتى ٢ ميجابايت."));
       return;
     }
+    localFile.current = file;
     setFileUrl(URL.createObjectURL(file));
     edit({ reference: file.name });
+  }
+
+  async function openCanvas() {
+    try {
+      const width = w===16 ? 1920 : 1080;
+      const height = Math.round(width*h/w);
+      const design=blank(width,height);
+      design.name=t("Studio still","صورة الاستوديو");
+      const src = fileUrl && !active && localFile.current ? (await importImage(localFile.current)).src : `/art/concept-${art}.webp`;
+      design.layers.push(layer("image",width/2,height/2,width,height,{src,fit}));
+      await saveDesigns([design]);
+      router.push(href(locale,"canvas",{design:design.id}));
+    } catch {setError(t("Could not save the local canvas.","تعذر حفظ التصميم محليًا."));}
   }
 
   function demo() {
@@ -154,7 +172,7 @@ export function CreativeStudio({ locale, kind, initial, requestedModel, onEdit, 
         <small>{t("Local only · 2 MB", "محلي فقط · ٢ ميجابايت")}</small>
       </div>
       {reference && <div className="creative-row"><small>{reference} · {t("Only the name is saved", "يُحفظ الاسم فقط")}</small>
-        <button type="button" aria-label={t("Remove reference", "إزالة المرجع")} onClick={() => { setFileUrl(""); edit({reference: undefined}); }}><X /></button></div>}
+        <button type="button" aria-label={t("Remove reference", "إزالة المرجع")} onClick={() => { localFile.current=null; setFileUrl(""); edit({reference: undefined}); }}><X /></button></div>}
       {error && <p role="alert">{error}</p>}
       {initial && !initialRatios.includes(initial.ratio) && <small>{t("This draft’s ratio is unavailable. Review the new framing before saving.", "نسبة المسودة غير متاحة. راجع الإطار قبل الحفظ.")}</small>}
       <fieldset><legend>{t("Aspect ratio", "نسبة الأبعاد")}</legend>
@@ -191,7 +209,7 @@ export function CreativeStudio({ locale, kind, initial, requestedModel, onEdit, 
         <div className="creative-stage">
           <div className="creative-frame" data-grid={grid} style={{ width: "min(100cqw, " + (100*w/h) + "cqh)", aspectRatio: w/h }}>
             {fileUrl && !active ? <Image unoptimized src={fileUrl} alt={t("Local reference", "مرجع محلي")} fill style={{objectFit:fit ? "contain":"cover"}}
-              onError={() => {setFileUrl(""); edit({reference:undefined}); setError(t("Cannot read image.", "تعذّرت قراءة الصورة."));}} />
+              onError={() => {localFile.current=null; setFileUrl(""); edit({reference:undefined}); setError(t("Cannot read image.", "تعذّرت قراءة الصورة."));}} />
               : <Image src={`/art/concept-${art}.webp`} alt="" fill sizes="(max-width: 960px) 92vw, 48vw" style={{objectFit:fit ? "contain":"cover"}} />}
           </div>
         </div>
@@ -199,6 +217,7 @@ export function CreativeStudio({ locale, kind, initial, requestedModel, onEdit, 
           <strong>{fileUrl && !active ? t("Local reference", "مرجع محلي") : t("Sample art · not generated", "صورة توضيحية · غير مولّدة")}</strong>
           <small dir="ltr">{engine.label} · {ratio}{video && " · " + seconds + "s"}</small>
         </div>
+        <button type="button" className="field-action" onClick={openCanvas}>{t("Save still to Canvas","حفظ الصورة في لوحة التصميم")}</button>
         {active && fileUrl && <button type="button" className="field-action" onClick={() => setActive(undefined)}>{t("Show reference", "عرض المرجع")}</button>}
       </section>
       {children}
