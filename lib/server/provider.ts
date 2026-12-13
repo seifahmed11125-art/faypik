@@ -28,6 +28,7 @@ export function falBody(job: ProviderJob, reference?: string) {
     "1:1": { width: 768, height: 768 },
     "16:9": { width: 1024, height: 576 },
     "9:16": { width: 576, height: 1024 },
+    "4:5": { width: 880, height: 1100 },
   };
   const image = {
     prompt: job.prompt, image_size: sizes[job.ratio as keyof typeof sizes], num_images: 1,

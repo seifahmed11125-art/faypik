@@ -147,10 +147,14 @@ test("campaign generator builds consistent drafts for the chosen placements", as
   await page.getByLabel("Brief").fill("Ramadan gifting set for a home fragrance brand");
   await page.getByRole("button", { name: "Build campaign" }).click();
   const cards = page.locator(".campaign-card");
-  await expect(cards).toHaveCount(2);
+  await expect(cards).toHaveCount(4);
   await expect(cards.first().getByRole("textbox")).toHaveValue(/Nile Studio/);
-  await expect(cards.first()).toContainText("Instagram story");
-  await expect(cards.first()).toContainText("1080 × 1920");
+  await expect(cards.first()).toContainText("Instagram feed");
+  await expect(cards.first()).toContainText("1080 × 1080");
+  await page.getByLabel(/Instagram portrait/).check();
+  await page.getByRole("button", { name: "Build campaign" }).click();
+  await expect(page.locator(".campaign-card")).toHaveCount(6);
+  await expect(page.locator(".campaign-card").filter({ hasText: "1080 × 1350" }).first()).toBeVisible();
 });
 
 test("prompt library is free to browse and filter", async ({ page }) => {

@@ -1,4 +1,4 @@
-"""Preview or explicitly apply the seven reviewed Faypik staging migrations."""
+"""Preview or explicitly apply the eight reviewed Faypik staging migrations."""
 
 import argparse
 
@@ -32,6 +32,7 @@ REVIEWED_MIGRATIONS = {
     "20261203020000_runtime_user_identities.sql": "435ca3439265490b3795081183cbdbf8f8f62bbd15594e3eef944a6b0289b118",
     "20261210000000_filuma_plans.sql": "2615d88023b1f864a9812437d97e305fb9fa4eb30f4009bb22891ce6f49d3b9b",
     "20261215000000_brand_kits.sql": "c834014be7cbc86003174bb64ae334a3ea2db3d308c065b79d2c63698f8b2cad",
+    "20261217000000_portrait_ratio.sql": "a1ca7c07a122be5d7b578338cc0a492f26d0efcf9667f14ff7c2608b945a5de1",
 }
 
 HISTORY_QUERY = r"""
@@ -118,7 +119,7 @@ def verify_local_migrations():
     directory = ROOT / "supabase/migrations"
     files = sorted(directory.glob("*.sql"))
     if [path.name for path in files] != list(REVIEWED_MIGRATIONS):
-        raise PreflightError("Local migration filenames or order differ from the seven reviewed files.")
+        raise PreflightError("Local migration filenames or order differ from the eight reviewed files.")
     for path in files:
         if path.is_symlink() or hashlib.sha256(path.read_bytes()).hexdigest() != REVIEWED_MIGRATIONS[path.name]:
             raise PreflightError(f"Reviewed migration checksum mismatch for {path.name}.")
@@ -278,26 +279,26 @@ def verify_catalog(env, operation, query, expected, mismatch):
 
 def apply_migrations(env, role, pending):
     if pending != list(REVIEWED_MIGRATIONS):
-        raise PreflightError("Apply requires exactly seven pending migrations. Review the history before any retry.")
+        raise PreflightError("Apply requires exactly eight pending migrations. Review the history before any retry.")
 
     verify_catalog(
         env, "Staging baseline check", BASELINE_QUERY, [False, False, False, False],
         "The staging schema or bucket baseline changed. No migration was applied by this run.",
     )
-    print("Empty staging baseline verified. Applying the seven reviewed migrations.", flush=True)
+    print("Empty staging baseline verified. Applying the eight reviewed migrations.", flush=True)
     try:
         run_private(migration_command() + ["--yes"], env, "Supabase migration apply", timeout=240)
     except PreflightError as error:
         raise PreflightError(f"{error} Inspect schema and migration history before any retry.") from None
 
     if verify_history(env, role):
-        raise PreflightError("Apply finished without recording all seven migrations. Inspect the staging history.")
+        raise PreflightError("Apply finished without recording all eight migrations. Inspect the staging history.")
     verify_dry_run(env, [])
     verify_catalog(
         env, "Applied staging schema check", APPLIED_SCHEMA_QUERY, [23, 23, 2, True],
         "The live staging schema differs from the expected tables, RLS, buckets or identity view.",
     )
-    print("Verified seven applied migrations, 23 RLS-enabled tables and two private buckets.", flush=True)
+    print("Verified eight applied migrations, 23 RLS-enabled tables and two private buckets.", flush=True)
 
 
 def main():

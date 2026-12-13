@@ -10,6 +10,8 @@ const storageOrigin = (() => {
 const mediaOrigin = storageOrigin ? ` ${storageOrigin}` : "";
 
 const config: NextConfig = {
+  // Serve AVIF when the browser supports it, then WebP; both are far smaller than PNG/JPEG.
+  images: { formats: ["image/avif", "image/webp"] },
   poweredByHeader: false,
   async redirects() {
     return [{ source: "/", destination: "/en", permanent: false }];

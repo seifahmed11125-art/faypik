@@ -33,6 +33,8 @@ export function useBrandKit() {
           return;
         }
         if (response.ok && result.ready && !result.kit) {
+          // A signed-in workspace must never inherit a guest brand kit from a shared device.
+          try { localStorage.removeItem(storageKey); } catch { /* storage may be unavailable */ }
           setMode("cloud");
           return;
         }

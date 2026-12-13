@@ -70,7 +70,7 @@ export function Shell({ locale, route, children }: { locale: Locale; route: Rout
         <header className="topbar">
           <button className="icon-button mobile-menu" type="button" aria-label={t("Open menu", "فتح القائمة")} onClick={() => drawer.current?.showModal()}><Menu size={20} /></button>
           <div className="crumb"><Aperture size={16} /><span>{t("Workspace", "مساحة العمل")}</span><ChevronRight size={13} className="directional" /><strong>{label(locale, route)}</strong></div>
-          <Link href={href(otherLocale, route)} className="language" hrefLang={otherLocale} lang={otherLocale} aria-label={t("Switch to Arabic", "Switch to English")}><Globe2 size={16} /><span>{t("العربية", "English")}</span></Link>
+          <Link href={href(otherLocale, route)} className="language" hrefLang={otherLocale} lang={otherLocale} aria-label={t("العربية — switch language", "English — switch language")}><Globe2 size={16} /><span>{t("العربية", "English")}</span></Link>
           <Link href={href(locale, "image")} className="button primary top-create"><Sparkles size={16} />{t("Create", "إنشاء")}</Link>
         </header>
         <main className="content" id="main" tabIndex={-1}>{children}</main>

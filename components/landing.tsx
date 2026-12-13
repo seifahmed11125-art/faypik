@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, Check, Clapperboard, Code2, Globe2, Layers3, ScanLine, ShieldCheck, Sparkles, Wallet, WandSparkles } from "lucide-react";
 import { availableModels, catalogueModels } from "../lib/models";
+import { CreativeGallery } from "./creative-gallery";
 import { plans } from "../lib/pricing";
 import { href, home, pick, type Locale } from "../lib/routes";
 
@@ -42,7 +43,7 @@ export function Landing({ locale }: { locale: Locale }) {
           <a href="#faq">{t("FAQ", "أسئلة")}</a>
         </nav>
         <div className="landing-actions">
-          <Link className="language" href={home(otherLocale)} hrefLang={otherLocale} lang={otherLocale} aria-label={t("Switch to Arabic", "Switch to English")}>
+          <Link className="language" href={home(otherLocale)} hrefLang={otherLocale} lang={otherLocale} aria-label={t("العربية — switch language", "English — switch language")}>
             <Globe2 size={16} /><span>{t("العربية", "English")}</span>
           </Link>
           <Link className="button primary" href={href(locale, "account")}>{t("Open workspace", "ادخل مساحة العمل")}<ArrowRight size={16} className="directional" /></Link>
@@ -61,11 +62,26 @@ export function Landing({ locale }: { locale: Locale }) {
             </div>
             <p className="landing-note"><Check size={15} />{t("Private beta. Checkout opens after merchant approval — nothing is charged today.", "بيتا خاصة. الدفع يفتح بعد اعتماد التاجر — مفيش أي تحصيل دلوقتي.")}</p>
           </div>
-          <div className="landing-art" aria-hidden="true">
-            <div className="art-main"><Image src="/art/concept-3.webp" alt="" fill sizes="(max-width: 900px) 80vw, 34vw" preload /></div>
-            <div className="art-side"><Image src="/art/concept-1.webp" alt="" fill sizes="(max-width: 900px) 40vw, 17vw" /></div>
-            <div className="art-side"><Image src="/art/concept-5.webp" alt="" fill sizes="(max-width: 900px) 40vw, 17vw" /></div>
-            <div className="art-chip"><strong>5</strong><span>{t("models live", "موديل متصل")}</span></div>
+          <div className="hero-stage" aria-hidden="true">
+            <div className="stage-glow" />
+            <div className="stage-main">
+              <Image src="/art/concept-3.avif" alt="" fill sizes="(max-width: 900px) 92vw, 40vw" preload unoptimized />
+              <span className="stage-tag">{t("Editorial · Architecture", "تحريري · عمارة")}</span>
+            </div>
+            <div className="stage-float">
+              <Image src="/art/concept-2.webp" alt="" width={54} height={54} />
+              <div>
+                <small>{t("Prompt", "البرومبت")}</small>
+                <p>{t("Amber glass bottle on wet stone, golden hour", "زجاجة عنبر على حجر مبلل، ساعة ذهبية")}</p>
+                <span>50 {t("credits", "رصيد")}</span>
+              </div>
+            </div>
+            <div className="stage-row">
+              {["/art/concept-1.webp", "/art/concept-5.webp", "/art/concept-4.webp"].map((src) => (
+                <span key={src}><Image src={src} alt="" fill sizes="80px" /></span>
+              ))}
+            </div>
+            <div className="stage-chip"><strong>5</strong><span>{t("models live", "موديل متصل")}</span></div>
           </div>
         </section>
 
@@ -75,6 +91,14 @@ export function Landing({ locale }: { locale: Locale }) {
             [t("USD and EGP", "دولار وجنيه"), t("EGP is a regional price, not an FX markup.", "الجنيه سعر إقليمي، مش هامش تحويل.")],
             [t("Export your work", "نزّل أعمالك"), t("JSON account export and downloadable results.", "تصدير بيانات الحساب وتنزيل النتائج.")],
           ].map(([title, detail]) => <div key={title}><Check size={16} /><div><strong>{title}</strong><small>{detail}</small></div></div>)}
+        </section>
+
+        <section className="landing-section">
+          <div className="landing-heading">
+            <h2>{t("Creative directions, not one template", "اتجاهات إبداعية، مش قالب واحد")}</h2>
+            <p>{t("Fashion, product, architecture, packaging — the workspace adapts to the brief instead of repeating one look.", "أزياء ومنتج وعمارة وتغليف — مساحة العمل تتكيف مع الفكرة بدل تكرار شكل واحد.")}</p>
+          </div>
+          <CreativeGallery locale={locale} />
         </section>
 
         <section className="landing-section" id="how">

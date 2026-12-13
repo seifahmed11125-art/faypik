@@ -24,6 +24,7 @@ const rolesFixture = `
 create role anon nologin;
 create role authenticated nologin;
 create role service_role nologin;
+create role authenticator nologin;
 `;
 
 const supabaseFixture = `
@@ -85,7 +86,7 @@ async function main() {
 
     const files = (await readdir(migrationsDir)).filter((name) => name.endsWith(".sql")).sort();
     console.log("migrations:", files.join(", "));
-    assert(files.length === 7, "expected seven migrations");
+    assert(files.length === 8, "expected eight migrations");
     const planMigration = files[5];
 
     // ---- Path 1: fresh database -------------------------------------------------
@@ -145,6 +146,31 @@ async function main() {
     assert(duplicate, "a duplicate welcome grant is rejected");
     const ignored = await client.query("insert into private.generation_ledger (workspace_id, mode, entry_type, delta_available, delta_reserved, grant_reference) values ($1,'live','grant',100,0,$2) on conflict do nothing", [brandId, grant]);
     assert(ignored.rowCount === 0, "on conflict do nothing keeps the welcome grant idempotent");
+
+    // ---- Runtime role: brand_kits privileges and Auth isolation ------------------
+    const runtimeSql = await readFile(join(root, "supabase/ops/runtime-role.sql"), "utf8");
+    await client.query(runtimeSql);
+    await client.query("create role runtime_login login password 'runtime-pass' in role faypik_runtime");
+    assert(await scalar(client, "select has_table_privilege('faypik_runtime','private.brand_kits','SELECT')::text as value") === "true", "runtime group can select brand kits");
+    assert(await scalar(client, "select has_table_privilege('faypik_runtime','private.brand_kits','DELETE')::text as value") === "false", "runtime group cannot delete brand kits");
+    assert(await scalar(client, "select has_table_privilege('faypik_runtime','auth.users','SELECT')::text as value") === "false", "runtime group cannot read auth.users");
+
+    const runtime = new Client({ host: "127.0.0.1", port: PORT, user: "runtime_login", password: "runtime-pass", database: "postgres" });
+    await runtime.connect();
+    try {
+      const own = await runtime.query("select count(*)::text as value from private.brand_kits where workspace_id = $1", [brandId]);
+      assert(own.rows[0].value === "1", "runtime login reads its workspace brand kit through the server policy");
+      let authDenied = false;
+      try { await runtime.query("select id from auth.users"); } catch { authDenied = true; }
+      assert(authDenied, "runtime login is denied direct Auth access");
+      let deleteDenied = false;
+      try { await runtime.query("delete from private.brand_kits where workspace_id = $1", [brandId]); } catch { deleteDenied = true; }
+      assert(deleteDenied, "runtime login cannot delete brand kits");
+      const update = await runtime.query("update private.brand_kits set data = data where workspace_id = $1", [brandId]);
+      assert(update.rowCount === 1, "runtime login can update its brand kit");
+    } finally {
+      await runtime.end();
+    }
 
     // ---- Path 2: existing data, upgraded by the plan migration -------------------
     await client.query("create database upgrade");

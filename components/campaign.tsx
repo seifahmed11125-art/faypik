@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { Copy, Layers3, Sparkles } from "lucide-react";
-import { buildCampaign, platforms, type Campaign, type PlatformId } from "../lib/campaign";
+import { buildCampaign, platforms, type Campaign, type CampaignDraft, type PlatformId } from "../lib/campaign";
 import { isBrandKitReady } from "../lib/brand-kit";
 import { useProjects } from "../lib/local-store";
 import { href, pick, type Locale } from "../lib/routes";
@@ -44,7 +44,7 @@ export function CampaignPage({ locale }: { locale: Locale }) {
     }
   }
 
-  async function saveDraft(concept: NonNullable<Campaign>["concepts"][number]) {
+  async function saveDraft(concept: CampaignDraft) {
     if (!targetProject) return;
     setBusy(true);
     setMessage("");
@@ -110,12 +110,12 @@ export function CampaignPage({ locale }: { locale: Locale }) {
       </form>
 
       {plan && <section className="section">
-        <div className="section-heading"><h2>{t("Campaign drafts", "مسودات الحملة")}</h2><span className="badge">{plan.concepts.length} {t("concepts", "أفكار")}</span></div>
+        <div className="section-heading"><h2>{t("Campaign drafts", "مسودات الحملة")}</h2><span className="badge">{plan.drafts.length} {t("drafts", "مسودة")}</span></div>
         <div className="campaign-grid">
-          {plan.concepts.map((concept) => <article className="panel campaign-card" key={concept.id}>
-            <small>{t(...concept.angle)}</small>
+          {plan.drafts.map((concept) => <article className="panel campaign-card" key={concept.id}>
+            <small>{t(concept.name[0], concept.name[1])} · {concept.size} · {concept.ratio}</small>
             <h3 dir="auto">{concept.headline}</h3>
-            <p className="campaign-formats">{concept.formats.map((format) => <span key={format.platform}>{t(...format.name)} · {format.size}</span>)}</p>
+            <p className="campaign-formats"><span>{t(concept.angle[0], concept.angle[1])}</span><span>{t("Independent draft", "مسودة مستقلة")}</span></p>
             <textarea readOnly rows={5} value={concept.prompt} aria-label={t("Prompt", "البرومبت")} />
             <div className="card-actions">
               <button className="button secondary" type="button" onClick={() => void copyPrompt(concept.id, concept.prompt)}>
