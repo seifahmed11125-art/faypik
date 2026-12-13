@@ -1,10 +1,14 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { Copy, Palette, Save } from "lucide-react";
+import Image from "next/image";
+import { useRouter } from "next/navigation";
+import { ArrowUpRight, Check, Copy, ImagePlus, Save, X } from "lucide-react";
 import { brandPrompt, parseBrandKit, tones, type BrandKit, type Tone } from "../lib/brand-kit";
-import { pick, type Locale } from "../lib/routes";
-import { useBrandKit } from "./brand-store";
+import { href, pick, type Locale } from "../lib/routes";
+import { brandStyle, Composition, localImage, samples, Signature } from "./identity";
+import { imageDraft } from "./draft-transfer";
+import { useBrandKit, type BrandMedia } from "./brand-store";
 import { PageHeading } from "./shell";
 
 const toneLabels: Record<Tone, [string, string]> = {
@@ -16,20 +20,21 @@ const toneLabels: Record<Tone, [string, string]> = {
 };
 
 export function Brand({ locale }: { locale: Locale }) {
-  const { kit, save, mode, error } = useBrandKit();
+  const { kit, media, save, mode, error } = useBrandKit();
   if (mode === "loading") {
     return <>
       <PageHeading title={pick(locale, "Brand kit", "هوية العلامة")} description={pick(locale, "Loading your brand kit…", "جاري تحميل هوية العلامة…")} />
       <p role="status">{pick(locale, "Loading…", "جاري التحميل…")}</p>
     </>;
   }
-  return <BrandForm locale={locale} initial={kit} save={save} mode={mode} error={error} />;
+  return <BrandForm locale={locale} initial={kit} initialMedia={media} save={save} mode={mode} error={error} />;
 }
 
-function BrandForm({ locale, initial, save, mode, error }: {
+function BrandForm({ locale, initial, initialMedia, save, mode, error }: {
   locale: Locale;
   initial: BrandKit;
-  save: (kit: BrandKit) => Promise<boolean>;
+  initialMedia: BrandMedia;
+  save: (kit: BrandKit, media: BrandMedia) => Promise<boolean>;
   mode: "cloud" | "local";
   error: string;
 }) {
@@ -37,88 +42,147 @@ function BrandForm({ locale, initial, save, mode, error }: {
   const [draft, setDraft] = useState<BrandKit>(initial);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
-  const [copied, setCopied] = useState(false);
-
-  const update = (patch: Partial<BrandKit>) => setDraft((current) => ({ ...current, ...patch }));
-  const list = (value: string) => value.split(",").map((item) => item.trim()).filter(Boolean).slice(0, 12);
-  const preview = parseBrandKit(draft) ? brandPrompt(parseBrandKit(draft)!, locale) : "";
+  const router = useRouter();
+  const [media, setMedia] = useState(initialMedia);
+  const [layout, setLayout] = useState(0);
+  const [uploading, setUploading] = useState(false);
+  const [copied, setCopied] = useState("");
+  const parsed = parseBrandKit(draft);
+  const preview = parsed ? brandPrompt(parsed, locale) : "";
+  const update = (patch: Partial<BrandKit>) => {
+    setDraft(current => ({ ...current, ...patch }));
+    setMessage("");
+  };
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy || uploading || !parsed || !parsed.audience) {
+      setMessage(t("Check the name, audience and HEX values.", "راجع الاسم والجمهور وأكواد الألوان."));
+      return;
+    }
+    const destination = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value");
     setBusy(true);
-    setMessage("");
-    const saved = await save(draft);
-    setMessage(saved ? t("Brand kit saved.", "تم حفظ هوية العلامة.") : t("Could not save the brand kit. Check the highlighted fields.", "تعذّر حفظ الهوية. راجع الحقول المطلوبة."));
+    const saved = await save(parsed, media);
     setBusy(false);
+    if (!saved) return setMessage(t("Save failed. Check your storage and try again.", "تعذر الحفظ. تحقق من مساحة التخزين وحاول مجددًا."));
+    setMessage(t("Brand kit saved.", "تم حفظ هوية العلامة."));
+    if (destination === "campaign") router.push(href(locale,"campaign"));
+    if (destination === "studio") router.push(imageDraft(locale,preview,"1:1"));
   }
 
-  async function copyPrompt() {
-    if (!preview) return;
+  async function copy(value: string, key: string) {
     try {
-      await navigator.clipboard.writeText(preview);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1600);
-    } catch { setCopied(false); }
+      await navigator.clipboard.writeText(value);
+      setCopied(key);
+      window.setTimeout(() => setCopied(""), 1600);
+    } catch { setMessage(t("Clipboard unavailable.", "الحافظة غير متاحة.")); }
   }
 
-  return (
-    <>
-      <PageHeading title={t("Brand kit", "هوية العلامة")}
-        description={t("Save the colours, type and voice once. Every campaign prompt reuses them instead of starting from zero.", "احفظ الألوان والخطوط والنبرة مرة واحدة، وكل برومبت حملة يعيد استخدامها بدل البدء من الصفر.")} />
-      <p className="notice">{mode === "cloud"
-        ? t("Saved to your workspace, private to this account.", "محفوظة في مساحة عملك، وخاصة بحسابك.")
-        : mode === "local"
-          ? t("Saved on this browser. Sign in to sync it with your workspace.", "محفوظة على المتصفح ده. سجّل الدخول لمزامنتها مع مساحة عملك.")
-          : t("Loading…", "جاري التحميل…")}</p>
-      {error && <p className="notice" role="alert">{t("The brand kit could not be loaded or saved.", "تعذّر تحميل أو حفظ الهوية.")}</p>}
+  async function upload(file: File | undefined, logo: boolean) {
+    if (!file || uploading) return;
+    setUploading(true);
+    setMessage("");
+    try {
+      const src = await localImage(file,logo);
+      setMedia(current => logo ? { ...current, logo:src } : {
+        ...current, references:[...current.references,src], cover:samples.length + current.references.length,
+      });
+    } catch { setMessage(t("Choose a PNG, JPEG or WebP up to 5 MB.", "اختر صورة PNG أو JPEG أو WebP حتى ٥ ميجابايت.")); }
+    finally { setUploading(false); }
+  }
 
-      <form className="studio-grid" onSubmit={submit}>
-        <section className="panel form-stack">
-          <h2>{t("Identity", "الهوية")}</h2>
-          <label>{t("Brand name", "اسم العلامة")}<input value={draft.name} maxLength={60} required onChange={(event) => update({ name: event.target.value })} /></label>
-          <label>{t("Tagline", "الشعار النصي")}<input value={draft.tagline} maxLength={100} onChange={(event) => update({ tagline: event.target.value })} /></label>
-          <label>{t("Audience", "الجمهور")}<input value={draft.audience} maxLength={160} required placeholder={t("e.g. young professionals in Cairo", "مثلًا: محترفون شباب في القاهرة")} onChange={(event) => update({ audience: event.target.value })} /></label>
-          <div className="form-row">
-            <label>{t("Tone", "النبرة")}<select value={draft.tone} onChange={(event) => update({ tone: event.target.value as Tone })}>
-              {tones.map((tone) => <option key={tone} value={tone}>{t(...toneLabels[tone])}</option>)}
-            </select></label>
-            <label>{t("Call to action", "الدعوة للإجراء")}<input value={draft.cta} maxLength={40} onChange={(event) => update({ cta: event.target.value })} /></label>
-          </div>
-          <h2>{t("Type", "الخطوط")}</h2>
-          <div className="form-row">
-            <label>{t("Heading font", "خط العناوين")}<input value={draft.fonts.heading} maxLength={40} onChange={(event) => update({ fonts: { ...draft.fonts, heading: event.target.value } })} /></label>
-            <label>{t("Body font", "خط النصوص")}<input value={draft.fonts.body} maxLength={40} onChange={(event) => update({ fonts: { ...draft.fonts, body: event.target.value } })} /></label>
-          </div>
-          <h2>{t("Palette", "لوحة الألوان")}</h2>
-          <div className="form-row brand-colors">
-            {(["primary", "secondary", "accent"] as const).map((slot) => <label key={slot}>
-              {t(slot === "primary" ? "Primary" : slot === "secondary" ? "Secondary" : "Background", slot === "primary" ? "أساسي" : slot === "secondary" ? "ثانوي" : "الخلفية")}
-              <span className="color-field"><input type="color" value={draft.colors[slot]} aria-label={slot} onChange={(event) => update({ colors: { ...draft.colors, [slot]: event.target.value } })} /><code>{draft.colors[slot]}</code></span>
-            </label>)}
-          </div>
-          <label>{t("Motifs or keywords (comma separated)", "عناصر أو كلمات مفتاحية (بفاصلة)")}<input value={draft.keywords.join(", ")} onChange={(event) => update({ keywords: list(event.target.value) })} placeholder="linen, copper, morning light" /></label>
-          <label>{t("Things to avoid", "أشياء نتجنبها")}<input value={draft.avoid.join(", ")} onChange={(event) => update({ avoid: list(event.target.value) })} placeholder="neon, stock smiles, lorem text" /></label>
-          <button className="button primary" disabled={busy}><Save size={16} />{t("Save brand kit", "احفظ الهوية")}</button>
-          {message && <p role="status">{message}</p>}
-        </section>
+  function picker(logo: boolean) {
+    return <label className="id-upload"><ImagePlus size={16} />
+      {logo ? t("Upload logo","رفع شعار") : t("Add reference","أضف مرجعًا")}
+      <input type="file" disabled={uploading || (!logo && media.references.length >= 4)}
+        accept="image/png,image/jpeg,image/webp" onChange={e => {void upload(e.target.files?.[0],logo); e.target.value = "";}} />
+    </label>;
+  }
 
-        <section className="panel brand-preview" aria-live="polite">
-          <span className="tool-icon"><Palette size={20} /></span>
-          <h2>{draft.name || t("Your brand", "علامتك")}</h2>
-          <p>{draft.tagline || t("Add a tagline to see it here.", "أضف شعارًا نصيًا ليظهر هنا.")}</p>
-          <div className="brand-swatches" aria-label={t("Palette preview", "معاينة الألوان")}>
-            {[draft.colors.primary, draft.colors.secondary, draft.colors.accent].map((color) => <span key={color} style={{ background: color }} />)}
+  return <form onSubmit={submit} className="identity" style={brandStyle(draft)}>
+    <header className="id-heading">
+      <div><h1>{t("Brand kit","هوية العلامة")}</h1>
+        <small>{mode === "local" ? t("Saved on this browser. Images stay local.","تُحفظ الهوية والصور في هذا المتصفح.")
+          : t("Account settings sync. Images are local previews for this page only.","تتم مزامنة الإعدادات. الصور معاينات محلية لهذه الصفحة فقط.")}</small>
+      </div>
+      <button className="button primary" disabled={busy || uploading}><Save size={16} />{t("Save brand kit","احفظ الهوية")}</button>
+    </header>
+    {message && <p role="status" className="id-message">{message}</p>}
+    {error && <p role="alert">{t("Could not load or save your kit.","تعذّر تحميل الهوية أو حفظها.")}</p>}
+    <div className="id-desk">
+      <div className="id-controls">
+        <div className="id-line"><h2>{t("Identity","الهوية")}</h2>{picker(true)}
+          {media.logo && <button type="button" className="id-icon" aria-label={t("Remove logo","إزالة الشعار")} onClick={() => {setMedia({...media, logo:undefined});setMessage("");}}><X size={16}/></button>}
+        </div>
+        <label>{t("Brand name","اسم العلامة")}<input required maxLength={60} dir="auto" placeholder={t("Your brand","علامتك")} value={draft.name} onChange={e => update({name:e.target.value})}/></label>
+        <label>{t("Tagline","الشعار النصي")}<input maxLength={100} dir="auto" value={draft.tagline} placeholder={t("A line to remember","عبارة لا تُنسى")} onChange={e => update({tagline:e.target.value})}/></label>
+        <h2>{t("Palette","لوحة الألوان")}</h2>
+        <div className="id-colors">
+          {(["primary","secondary","accent"] as const).map((slot,i) => {
+            const title = t(["Primary","Secondary","Background"][i],["أساسي","ثانوي","خلفية"][i]);
+            const color = draft.colors[slot];
+            const set = (value:string) => update({colors:{...draft.colors,[slot]:value}});
+            return <div key={slot}>
+              <label>{title}<input type="color" value={/^#[\da-f]{6}$/i.test(color) ? color : "#000000"} onChange={e => set(e.target.value)} /></label>
+              <div><input aria-label={title+" HEX"} required dir="ltr" pattern="#[0-9a-fA-F]{6}" maxLength={7} value={color} onChange={e => set(e.target.value)} />
+                <button type="button" aria-label={t("Copy ","نسخ ")+title} onClick={() => void copy(color,slot)}>{copied === slot ? <Check size={14}/> : <Copy size={14}/>}</button></div>
+            </div>;
+          })}
+        </div>
+        <h2>{t("Typography","الخطوط")}</h2>
+        <datalist id="id-fonts">{["Inter","Georgia","Arial","Verdana","Tahoma","Trebuchet MS","Courier New","Times New Roman"].map(font => <option key={font}>{font}</option>)}</datalist>
+        <div className="form-row">
+          {(["heading","body"] as const).map(font => <label key={font}>{font === "heading" ? t("Heading font","خط العناوين") : t("Body font","خط النصوص")}
+            <input list="id-fonts" dir="ltr" maxLength={40} value={draft.fonts[font]} onChange={e => update({fonts:{...draft.fonts,[font]:e.target.value}})} />
+          </label>)}
+        </div>
+        <h2>{t("Voice & direction","الصوت والتوجه")}</h2>
+        <label>{t("Audience","الجمهور")}<input required maxLength={160} value={draft.audience} placeholder={t("Who are you speaking to?","من تخاطب؟")} onChange={e => update({audience:e.target.value})}/></label>
+        <div className="form-row">
+          <label>{t("Tone","النبرة")}<select value={draft.tone} onChange={e => update({tone:e.target.value as Tone})}>
+            {tones.map(tone => <option key={tone} value={tone}>{t(...toneLabels[tone])}</option>)}
+          </select></label>
+          <label>{t("Call to action","الدعوة للإجراء")}<input maxLength={40} value={draft.cta} onChange={e => update({cta:e.target.value})}/></label>
+        </div>
+        {(["keywords","avoid"] as const).map(key => <label key={key}>{key === "keywords" ? t("Motifs or keywords","العناصر والكلمات المفتاحية") : t("Things to avoid","عناصر نتجنبها")}
+          <input defaultValue={initial[key].join(", ")} maxLength={240} placeholder={t("Separate with commas","افصل بفواصل")}
+            onChange={e => update({[key]:e.target.value.split(/[,،]/).map(s => s.trim()).filter(Boolean).slice(0,12)})} />
+        </label>)}
+      </div>
+
+      <div className="id-board">
+        <div className="id-line"><h2>{t("Brand in use","تطبيق الهوية")}</h2>
+          <div className="id-switch">{[t("Cover","غلاف"),t("Split","تقسيم"),t("Poster","ملصق")].map((name,i) =>
+            <button type="button" key={name} aria-pressed={layout===i} onClick={() => setLayout(i)}>{name}</button>)}</div>
+        </div>
+        <Composition kit={draft} media={media} locale={locale} headline={draft.tagline} ratio="16:9" layout={layout}/>
+        <div className="id-applications">
+          <div className="id-specimen"><Signature kit={draft} media={media} locale={locale}/>
+            <strong>{t("Aa 01","أب ٠١")}</strong><span>{draft.fonts.heading} / {draft.fonts.body}</span>
+            <p dir="auto">{draft.tagline || t("Your voice, in your own type.","صوتك بخطك الخاص.")}</p>
           </div>
-          <h3>{t("Prompt fragment", "جزء البرومبت")}</h3>
-          <p className="wrap-code">{preview || t("Fill the name and audience to generate the fragment.", "اكتب الاسم والجمهور لتوليد الجزء.")}</p>
-          <div className="card-actions">
-            <button className="button secondary" type="button" disabled={!preview} onClick={() => void copyPrompt()}>
-              <Copy size={15} />{copied ? t("Copied", "تم النسخ") : t("Copy fragment", "انسخ الجزء")}
+          <Composition kit={draft} media={media} locale={locale} headline={draft.tagline} ratio="1:1" layout={(layout+1)%3} offset={1}/>
+        </div>
+        <div className="id-line"><h2>{t("Moodboard","لوحة الإلهام")}</h2>{picker(false)}</div>
+        <div className="id-mood">
+          {[...samples,...media.references].map((src,i) => <div key={i}>
+            <button type="button" aria-pressed={media.cover===i} aria-label={t("Use visual ","استخدم الصورة ")+(i+1)}
+              onClick={() => {setMedia({...media,cover:i});setMessage("");}}>
+              <Image src={src} alt="" fill sizes="110px" unoptimized={src.startsWith("data:")}/>
             </button>
-          </div>
-          <small>{t("The campaign generator adds this fragment to every prompt.", "مولّد الحملات يضيف الجزء ده لكل برومبت.")}</small>
-        </section>
-      </form>
-    </>
-  );
+            {i >= samples.length && <button type="button" className="id-icon" aria-label={t("Remove reference","إزالة المرجع")+" "+(i-samples.length+1)}
+              onClick={() => {setMedia({...media,cover:media.cover===i ? 0 : media.cover>i ? media.cover-1 : media.cover,references:media.references.filter((_,j)=>j!==i-samples.length)});setMessage("");}}><X size={14}/></button>}
+          </div>)}
+        </div>
+        <small>{t("Choose a cover or add up to four references. Local mockups use installed fonts and sample art.","اختر غلافًا أو أضف حتى أربعة مراجع. المعاينات محلية بخطوط الجهاز وصور توضيحية.")}</small>
+        <details><summary>{t("Prompt fragment","جزء البرومبت")}</summary><p dir="auto">{preview}</p>
+          <button type="button" className="button secondary" disabled={!preview} onClick={() => void copy(preview,"prompt")}>{copied==="prompt" ? t("Copied","تم النسخ") : t("Copy fragment","انسخ الجزء")}</button>
+        </details>
+        <div className="id-line">
+          <button className="button secondary" disabled={busy || uploading} value="studio">{t("Save & open Studio","حفظ وفتح الاستوديو")}</button>
+          <button className="button primary" disabled={busy || uploading} value="campaign">{t("Save & start campaign","حفظ وبدء حملة")}<ArrowUpRight size={16}/></button>
+        </div>
+      </div>
+    </div>
+  </form>;
 }

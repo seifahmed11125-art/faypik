@@ -165,7 +165,7 @@ test("campaign generator builds consistent drafts for the chosen placements", as
   await page.getByRole("button", { name: "Build campaign" }).click();
   const cards = page.locator(".campaign-card");
   await expect(cards).toHaveCount(4);
-  await expect(cards.first().getByRole("textbox")).toHaveValue(/Nile Studio/);
+  await expect(cards.first().getByRole("textbox", { name: "Prompt" })).toHaveValue(/Nile Studio/);
   await expect(cards.first()).toContainText("Instagram feed");
   await expect(cards.first()).toContainText("1080 × 1080");
   await page.getByLabel(/Instagram portrait/).check();

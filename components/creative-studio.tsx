@@ -1,6 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
+import { transferredPrompt } from "./draft-transfer";
 import { works } from "../lib/art-directions";
 import Image from "next/image";
 import Link from "next/link";
@@ -44,7 +45,7 @@ export function CreativeStudio({ locale, kind, initial, requestedModel, onEdit, 
   const [settings, setSettings] = useState<Settings>({
     model: first,
     ratio: initialRatios.includes(ratioHint) ? ratioHint : initialRatios[0],
-    prompt: initial?.prompt ?? (artwork ? t(...artwork.prompt) : ""),
+    prompt: initial?.prompt ?? (artwork ? t(...artwork.prompt) : transferredPrompt(query.get("transfer"))),
     seconds: initial?.seconds ?? "5", reference: initial?.reference,
     seed: initial?.seed ?? "", negative: initial?.negative ?? "", count: initial?.count ?? countHint,
   });

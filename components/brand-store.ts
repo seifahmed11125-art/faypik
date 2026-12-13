@@ -5,8 +5,22 @@ import { emptyBrandKit, parseBrandKit, type BrandKit } from "../lib/brand-kit";
 
 const storageKey = "filuma-brand-v1";
 
-function readLocal(): BrandKit | null {
-  try { return parseBrandKit(JSON.parse(localStorage.getItem(storageKey) ?? "null")); } catch { return null; }
+export type BrandMedia = { logo?: string; references: string[]; cover: number };
+
+function readLocal() {
+  try {
+    const data = JSON.parse(localStorage.getItem(storageKey) ?? "null");
+    const kit = parseBrandKit(data);
+    if (!kit) return null;
+    const raw = data.media;
+    const valid = (src: unknown): src is string => typeof src === "string" && /^data:image\/(webp|png);base64,/.test(src);
+    const media: BrandMedia = {
+      logo: valid(raw?.logo) ? raw.logo : undefined,
+      references: Array.isArray(raw?.references) ? raw.references.filter(valid).slice(0, 4) : [],
+      cover: Number.isInteger(raw?.cover) && raw.cover >= 0 ? raw.cover : 0,
+    };
+    return { kit, media };
+  } catch { return null; }
 }
 
 /**
@@ -15,6 +29,7 @@ function readLocal(): BrandKit | null {
  */
 export function useBrandKit() {
   const [kit, setKit] = useState<BrandKit>(emptyBrandKit);
+  const [media, setMedia] = useState<BrandMedia>({ references: [], cover: 0 });
   const [mode, setMode] = useState<"loading" | "cloud" | "local">("loading");
   const [error, setError] = useState("");
   const [savedAt, setSavedAt] = useState<string>("");
@@ -40,19 +55,19 @@ export function useBrandKit() {
         }
         setMode("local");
         const local = readLocal();
-        if (local) setKit(local);
+        if (local) { setKit(local.kit); setMedia(local.media); }
       } catch {
         if (!controller.signal.aborted) {
           setMode("local");
           const local = readLocal();
-          if (local) setKit(local);
+          if (local) { setKit(local.kit); setMedia(local.media); }
         }
       }
     })();
     return () => controller.abort();
   }, []);
 
-  const save = useCallback(async (next: BrandKit) => {
+  const save = useCallback(async (next: BrandKit, visuals: BrandMedia) => {
     setError("");
     const parsed = parseBrandKit(next);
     if (!parsed) {
@@ -76,7 +91,8 @@ export function useBrandKit() {
       }
     }
     try {
-      localStorage.setItem(storageKey, JSON.stringify(parsed));
+      localStorage.setItem(storageKey, JSON.stringify({ ...parsed, media: visuals }));
+      setMedia(visuals);
       setKit(parsed);
       setSavedAt(new Date().toISOString());
       return true;
@@ -86,5 +102,5 @@ export function useBrandKit() {
     }
   }, [mode]);
 
-  return { kit, setKit, save, mode, error, savedAt };
+  return { kit, media, setKit, save, mode, error, savedAt };
 }
