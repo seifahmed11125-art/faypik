@@ -90,6 +90,7 @@ function GenerationPanel({ locale, initialModel, invalidConfirmation, studio, ed
   const visibleJobs = summary?.jobs.filter((job) => !studio && !editor || (editor ? models[job.modelId].reference
     : models[job.modelId].kind === studio && !models[job.modelId].reference)) ?? [];
   const [offer, setOffer] = useState<(QuoteSummary & { idempotencyKey: string })>();
+  const [variation, setVariation] = useState<{ modelId: ModelId; projectId?: string; prompt: string; ratio: string; referenceId?: string; seed?: number }>();
   const isProcessing = summary?.jobs.some((job) => pendingStates.includes(job.state));
   const refresh = useCallback(async (signal?: AbortSignal) => {
     if (reviewOnly) return;
@@ -189,6 +190,26 @@ function GenerationPanel({ locale, initialModel, invalidConfirmation, studio, ed
         seed: data.get("seed") || undefined, negativePrompt: data.get("negativePrompt") || undefined,
       });
       setOffer({ ...next, idempotencyKey: crypto.randomUUID() });
+      setVariation({ modelId: chosen, projectId, prompt: String(data.get("prompt") ?? ""), ratio: String(data.get("ratio")), referenceId, seed: data.get("seed") ? Number(data.get("seed")) : undefined });
+    });
+  }
+
+  async function queueVariations() {
+    if (!variation) return;
+    await action(async () => {
+      const base = variation.seed ?? Math.floor(Math.random() * 1000000);
+      for (let index = 1; index <= 3; index += 1) {
+        const next = await api<QuoteSummary>("/api/generation", {
+          action: "quote", modelId: variation.modelId, projectId: variation.projectId,
+          prompt: variation.prompt, ratio: variation.ratio, referenceId: variation.referenceId,
+          referenceConsent: Boolean(variation.referenceId),
+          seed: advancedCapabilities[variation.modelId].seed ? base + index : undefined,
+        });
+        await api("/api/generation", { action: "submit", quoteId: next.id, idempotencyKey: crypto.randomUUID() });
+      }
+      setVariation(undefined);
+      setMessage(t("Three variations queued. Each reserves its own credits.", "تمت إضافة ٣ تنويعات للطابور، كل واحدة تحجز رصيدها."));
+      await refresh();
     });
   }
 
@@ -270,6 +291,7 @@ function GenerationPanel({ locale, initialModel, invalidConfirmation, studio, ed
                 setMessage(t("Request queued.", "تمت إضافة الطلب للطابور."));
                 await refresh();
               })}>{t("Confirm and queue", "أكّد وأرسل للطابور")}</button>
+              {variation && advancedCapabilities[variation.modelId].seed && <button className="button secondary" type="button" disabled={pending || summary.credits.available < offer.credits * 3} onClick={() => void queueVariations()}>{t("Queue 3 variations", "أضف ٣ تنويعات")}</button>}
             </> : <p>{t("Review a quote before reserving credits.", "راجع عرض التكلفة قبل حجز الرصيد.")}</p>}
           </section>
         </section>}
