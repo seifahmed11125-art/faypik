@@ -7,9 +7,13 @@ import { advancedCapabilities, isModel, models, type ModelId, type WorkspaceSumm
 import { allModels, type ModelEntry } from "../lib/models";
 import { modelCredits } from "../lib/pricing";
 import { pick, type Locale } from "../lib/routes";
+import { modelTrack } from "../lib/selector";
 import { SmartModelSelector, StudioLink } from "./model-selector";
 import "./discovery.css";
 
+// Editorial shortlist only. Never use it to populate generation controls.
+const shortlist = new Set(["FLUX 3 Klein","Seedream 5.5","Nano Banana 2.1","GPT Image 2.6 Flare",
+  "Recraft V4.1 Vector","Wan 3.0 Prime","Veo 3.1 Fast","Kling 4.0 Flash"]);
 const covers: Record<ModelId, number> = { "flux-schnell": 1, "wan-22": 5, "flux-edit": 4, birefnet: 2, "aura-sr": 3 };
 const labels = {
   sandbox: ["Sandbox-supported", "يدعم الاختبار"],
@@ -40,13 +44,14 @@ function ModelCard({ entry, access, locale, index }: { entry: ModelEntry; access
       <p>{id ? capability[models[id].operation] : <bdi>{entry.usage}</bdi>}</p>
       {id ? <>
         <div className="engine-tags">
+          <span>{modelTrack[id]}</span>
           {models[id].reference && <span>{t("Reference", "مرجع")}</span>}
           {advancedCapabilities[id].seed && <span>{t("Seed", "بذرة")}</span>}
           {advancedCapabilities[id].negative && <span>{t("Negative prompt", "وصف سلبي")}</span>}
           <strong>{modelCredits[id]} {t("cr / run", "رصيد للتشغيل")}</strong>
         </div>
         <StudioLink locale={locale} id={id} />
-      </> : <p>{entry.status === "early" && t("Early access · ", "وصول مبكر · ")}{t("Settings and pricing unverified", "الإعدادات والسعر قيد التحقق")}</p>}
+      </> : <p>{entry.status === "early" && t("Early access · ", "وصول مبكر · ")}{t("Cloud · Filuma price pending", "سحابي · سعر فيلوما قيد التحقق")}</p>}
       <a className="text-link" href={entry.docs} target="_blank" rel="noreferrer">{t("Provider docs", "وثائق المزوّد")} <ArrowUpRight size={13} /></a>
     </div>
   </article>;
@@ -77,7 +82,7 @@ export function Models({ locale }: { locale: Locale }) {
     return live.includes(entry.key) ? "live" : "sandbox";
   }
   const visible = allModels.filter(entry =>
-    (scope === "all" || (scope === "supported" ? access(entry) !== "planned" : access(entry) === scope))
+    ((scope === "shortlist" && shortlist.has(entry.name)) || scope === "all" || (scope === "supported" ? access(entry) !== "planned" : access(entry) === scope))
     && (kind === "All" || kind === entry.kind)
     && [entry.name, entry.developer, entry.usage, entry.tier].join(" ").toLowerCase().includes(search.trim().toLowerCase()));
 
@@ -91,6 +96,7 @@ export function Models({ locale }: { locale: Locale }) {
       </div>
       <label><select aria-label={t("Availability","التوافر")} value={scope} onChange={e => setScope(e.target.value)}>
         <option value="supported">{t("Supported models","النماذج المدعومة")}</option>
+        <option value="shortlist">{t("Launch shortlist · planned","مرشحو الإطلاق · مخطط")}</option>
         <option value="all">{t("Full catalogue","الدليل الكامل")}</option>
         {Object.entries(labels).map(([key,label]) => <option key={key} value={key}>{t(label[0],label[1])}</option>)}
       </select></label>

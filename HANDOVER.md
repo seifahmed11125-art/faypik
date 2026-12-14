@@ -103,6 +103,14 @@ Lighthouse (indexing on): mobile 100/100/100/100 (LCP 1.52s, CLS 0) · desktop 1
 - Review captures in docs/review-pricing. Local production build, lint, typecheck and 8 targeted browser tests passed. Lighthouse 13.8.0 measured 100 on mobile pricing and 100 on desktop Model Hub in single local runs.
 
 
+## Milestone 3 · Modern AI Tools and local candidates · PR #8
+
+- The bilingual gallery at /en/tools separates browser editing, sandbox samples, estimated paid cloud costs and planned actions. The product card opens an editable Studio prompt. The free section is /en/tools?section=free.
+- The Model Hub shortlist contains eight planned cloud endpoints. [Verification and launch sequence](docs/model-roadmap.md) covers the ten requested families, billing units, access uncertainty, licensing and browser requirements. Verify Kling account availability and all downstream rights before any integration.
+- No weights, runtime, paid service, migration or pricing changes. No validated device minimums. Require opt-in, local-only processing, license notices, memory testing and no automatic paid fallback before local inference.
+- Lint, typecheck, one production build and 7 targeted browser tests passed. Local Lighthouse mobile AI Tools scored 97 (LCP 2.6 s, CLS 0.057). Screenshots in docs/review-tools.
+
+
 ## 5) Key files
 
 `app/[locale]/[[...slug]]/page.tsx` (landing + routes) · `components/landing.tsx` · `components/studio-preview.tsx` · `components/generation.tsx` · `lib/pricing.ts` · `lib/models.ts` · `lib/brand-kit.ts` · `lib/campaign.ts` · `lib/server/jobs.ts` · `lib/server/provider.ts` · `supabase/migrations/*` · `scripts/test-migrations.ts` · `MILESTONE_4_FILUMA.md` · `COMPETITORS.md` · `PRICING_PLAN.md`
