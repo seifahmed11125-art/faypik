@@ -53,6 +53,11 @@ export function Shell({ locale, route, children }: { locale: Locale; route: Rout
     const rect = link.getBoundingClientRect();
     link.style.setProperty("--hint-y", Math.max(24, Math.min(window.innerHeight - 24, rect.top + rect.height / 2)) + "px");
   }
+  const hints:Partial<Record<Route,string>>={
+    image:t("Compose image drafts","أنشئ مسودات الصور"), video:t("Plan shots and motion","خطّط للمشاهد والحركة"),
+    tools:t("Browse tools and templates","تصفّح الأدوات والقوالب"), models:t("Compare models","قارن النماذج"),
+    canvas:t("Edit and export locally","حرّر وصدّر محليًا"),
+  };
   const menu = (
     <>
       <Link className="wordmark" href={href(locale, "explore")} onClick={() => drawer.current?.close()} aria-label="filuma">
@@ -69,9 +74,9 @@ export function Shell({ locale, route, children }: { locale: Locale; route: Rout
             <p>{t(group.label[0], group.label[1])}</p>
             {group.routes.map((item) => {
               const Icon = icons[item];
-              return <Link key={item} href={href(locale, item)} aria-label={label(locale, item)}
+              return <Link key={item} href={href(locale, item)} aria-label={label(locale, item)} title={compact?undefined:hints[item]}
                 onFocus={e => positionLabel(e.currentTarget)} onMouseEnter={e => positionLabel(e.currentTarget)} aria-current={item === route ? "page" : undefined} onClick={() => drawer.current?.close()}>
-                <Icon size={17} /><span>{label(locale, item)}</span>
+                <Icon size={17} /><span>{label(locale, item)}{compact && hints[item] && <small style={{display:"block",color:"#c5c6de"}}>{hints[item]}</small>}</span>
               </Link>;
             })}
           </div>

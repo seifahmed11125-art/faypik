@@ -9,6 +9,9 @@ test("model discovery separates draft presets from estimates and planned integra
   await browse.click();
   const library=page.getByRole("dialog",{name:"Model library"});
   const query=library.getByRole("searchbox");
+  await library.getByRole("button",{name:"Drafts",exact:true}).click();
+  await expect(library.locator(".studio-results button:disabled")).toHaveCount(0);
+  await library.getByRole("button",{name:"All",exact:true}).click();
   await query.fill("imagineart 2.0");
   await expect(library.getByRole("button",{name:/ImagineArt 2.0/})).toBeDisabled();
   await query.fill("restyle");
@@ -53,4 +56,16 @@ test("Wan draft and planned video controls quote only supported options",async({
   await library.getByLabel("Quality").selectOption("HDR");
   await expect(library.locator("output")).toContainText("364 credits");
   expect(writes).toEqual([]);
+});
+
+
+test("mobile Studio keeps actions in reach and folds direction controls",async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await page.goto("/en/image");
+  const group=page.locator(".studio-section").first();
+  await expect(group).not.toHaveAttribute("open","");
+  await group.locator("summary").click();
+  await expect(group.locator("select").first()).toBeVisible();
+  await page.evaluate(()=>window.scrollTo(0,240));
+  await expect(page.getByRole("button",{name:"Local demo"})).toBeInViewport({ratio:1});
 });

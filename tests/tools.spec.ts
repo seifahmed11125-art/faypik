@@ -39,3 +39,21 @@ test("launch shortlist is catalogue only",async({page})=>{
   await expect(page.locator(".engine-wall")).toContainText("Recraft V4.1 Vector");
   await expect(page.locator(".engine-wall .engine-launch")).toHaveCount(0);
 });
+
+
+test("featured drafts, roadmap filters and Arabic mobile navigation",async({page})=>{
+  await page.goto("/en/tools");
+  await page.getByRole("link",{name:/Fashion Studio/}).click();
+  await expect(page.locator("#creative-prompt")).toHaveValue(/fashion portrait/);
+  await page.goBack();
+  await page.getByRole("link",{name:/Cinema Studio/}).click();
+  await expect(page.locator("#creative-prompt")).toHaveValue(/Track slowly/);
+  await page.goto("/en/tools?section=video");
+  await expect(page.locator(".tg-grid article")).toHaveCount(3);
+  await expect(page.locator(".tg-grid article a")).toHaveCount(0);
+  await page.setViewportSize({width:390,height:844});
+  await page.goto("/ar/tools");
+  await page.locator(".tg-bar").getByText("تصوير",{exact:true}).click();
+  await expect(page.locator(".tg-grid")).toContainText("زوايا الكاميرا");
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});

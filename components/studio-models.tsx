@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Check, ChevronRight, Search, X, Image as Still, Clapperboard, Scan, WandSparkles } from "lucide-react";
+import { ArrowLeft, Check, ChevronRight, Search, X, Banana, Clapperboard, Scan, WandSparkles, Triangle, Waves, Aperture, Maximize, Hexagon, Sprout, Orbit, Film } from "lucide-react";
 import { models, isModel, type ModelId } from "../lib/generation";
 import { availableModels, catalogueModels } from "../lib/models";
 import { modelCredits } from "../lib/pricing";
@@ -127,6 +127,19 @@ function Compare({choice:r,locale,pro}:{choice:Choice;locale:Locale;pro:boolean}
   </div>;
 }
 
+// Original family cues from Lucide, independent of provider branding.
+const marks = [
+  [/flux/i,Triangle,"#f5dfba"],[/wan/i,Waves,"#86dbff"],[/banana/i,Banana,"#ffe479"],
+  [/recraft/i,Hexagon,"#ff9988"],[/seed/i,Sprout,"#8ff5c9"],[/kling/i,Orbit,"#90ecec"],
+  [/veo/i,Film,"#a4bdff"],[/biref/i,Scan,"#9ce9ce"],[/aura/i,Maximize,"#f9b6e0"],
+  [/gpt/i,Aperture,"#bbefda"],
+] as const;
+export function ModelMark({name,video}:{name:string;video:boolean}) {
+  const mark=marks.find(([pattern])=>pattern.test(name));
+  const Icon=mark?.[1]??(video?Clapperboard:WandSparkles);
+  return <i aria-hidden="true" style={{color:mark?.[2]}}><Icon/></i>;
+}
+
 export function StudioModels({locale,model,choose}:{locale:Locale;model:ModelId;choose:(id:string)=>void}) {
   const t=(en:string,ar:string)=>pick(locale,en,ar);
   const dialog=useRef<HTMLDialogElement>(null);
@@ -136,7 +149,10 @@ export function StudioModels({locale,model,choose}:{locale:Locale;model:ModelId;
   const [rates,setRates]=useState<Choice[]>([]);
   const [open,setOpen]=useState(false);
   const kind=models[model].kind;
+  const [tab,setTab]=useState("all");
+  const pricedModel=(name:string)=>rates.some(r=>r.id===pricing[name]);
   const matches=[...availableModels,...catalogueModels].filter(m=>m.kind===kind &&
+    (tab==="all" || tab===(isModel(m.key)?"draft":pricedModel(m.name)?"estimate":"planned")) &&
     [m.name,m.developer,m.usage,arabicUsage[m.usage],...(isModel(m.key)?notes[m.key]:[])].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
   const choice=rates.find(r=>r.id===pricing[compare]);
   function show() {
@@ -148,7 +164,7 @@ export function StudioModels({locale,model,choose}:{locale:Locale;model:ModelId;
   return <>
     <button type="button" className="studio-search" aria-haspopup="dialog" onClick={show}><Search/>{t("Browse models","تصفّح النماذج")}</button>
     <dialog className="studio-library" ref={dialog} aria-label={t("Model library","مكتبة النماذج")}
-      onClose={()=>{setQuery("");setCompare("");setOpen(false);}}>
+      onClose={()=>{setTab("all");setQuery("");setCompare("");setOpen(false);}}>
       <div className="creative-row">
         <h2>{compare || t(kind+" models",kind==="Video"?"نماذج الفيديو":"نماذج الصور")}</h2>
         <button type="button" aria-label={t("Close","إغلاق")} onClick={()=>dialog.current?.close()}><X/></button>
@@ -156,6 +172,10 @@ export function StudioModels({locale,model,choose}:{locale:Locale;model:ModelId;
       <label className="studio-filter" hidden={!!compare}><Search/><input ref={search} type="search"
         placeholder={t("Search by model, provider or task","ابحث بالاسم أو المزوّد أو المهمة")} aria-label={t("Search models","ابحث عن نموذج")}
         value={query} onKeyDown={e=>{if(e.key==="Enter")e.preventDefault();}} onChange={e=>setQuery(e.target.value)}/></label>
+      {!compare && <div className="studio-tabs" role="group" aria-label={t("Availability","التوافر")}>
+        {[["all",t("All","الكل")],["draft",t("Drafts","مسودات")],["estimate",t("Estimates","تقديرات")],["planned",t("Planned","مخطط")]].map(([key,name])=>
+          <button key={key} type="button" aria-pressed={tab===key} onClick={()=>setTab(key)}>{name}</button>)}
+      </div>}
       {compare && choice ? <>
         <button type="button" onClick={()=>setCompare("")}><ArrowLeft className="directional"/>{t("Back to models","العودة للنماذج")}</button>
         <p>{t("Planned · Estimate only. These settings cannot be used to generate.","مخطط · للتقدير فقط. لا يمكن التوليد بهذه الإعدادات.")}</p>
@@ -165,13 +185,12 @@ export function StudioModels({locale,model,choose}:{locale:Locale;model:ModelId;
         {matches.map(m=>{
           const id=m.key;
           const local=isModel(id);
-          const priced=rates.some(r=>r.id===pricing[m.name]);
-          const Icon=kind==="Video"?Clapperboard:local&&models[id].reference?Scan:local?WandSparkles:Still;
+          const priced=pricedModel(m.name);
           return <button key={id} type="button" disabled={!local&&!priced} aria-pressed={local?id===model:undefined}
             onClick={()=>{if(local){choose(id);dialog.current?.close();}else setCompare(m.name);}}>
-            <i aria-hidden="true"><Icon/></i>
+            <ModelMark name={m.name} video={kind==="Video"}/>
             <span><bdi>{m.name}</bdi><small>{m.developer} · {local?t(...notes[id]):t(m.usage,arabicUsage[m.usage]??m.usage)}</small></span>
-            <span>{local?<>{id==="flux-schnell"?t("Private test","اختبار خاص"):t("Verified preset","إعداد موثّق")} · {modelCredits[id]} {t("cr","رصيد")}</>:priced?t("Planned · Estimate","مخطط · تقدير"):t("Planned","مخطط")}</span>
+            <span>{local?<>{id==="flux-schnell"?t("Private test","اختبار خاص"):t("Draft preset","إعداد مسودة")} · {modelCredits[id]} {t("cr","رصيد")}</>:priced?t("Planned · Estimate","مخطط · تقدير"):t("Planned","مخطط")}</span>
             {id===model?<Check/>:local||priced?<ChevronRight className="directional"/>:null}
           </button>;
         })}

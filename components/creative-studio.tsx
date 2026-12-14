@@ -12,7 +12,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { brandPrompt, isBrandKitReady } from "../lib/brand-kit";
 import { advancedCapabilities, isModel, models, needsPrompt, referenceLimit, type ModelId } from "../lib/generation";
 import type { Draft } from "../lib/local-store";
-import { StudioModels, useStudioEstimate } from "./studio-models";
+import { ModelMark, StudioModels, useStudioEstimate } from "./studio-models";
 import { modelCredits } from "../lib/pricing";
 import { href, pick, type Locale } from "../lib/routes";
 import { useBrandKit } from "./brand-store";
@@ -61,6 +61,14 @@ export function CreativeStudio({ locale, kind, initial, requestedModel, onEdit, 
   const estimate = useStudioEstimate(dynamic ? {id:model,resolution,seconds:Number(seconds),quality:"standard",count,audio:false,references:0}:null);
   const cost = dynamic ? estimate : modelCredits[model]*count;
   const [focus,setFocus]=useState(false);
+  const directionPanel=useRef<HTMLDetailsElement>(null);
+  const advancedPanel=useRef<HTMLDetailsElement>(null);
+  useEffect(()=>{
+    if(window.matchMedia("(min-width:961px)").matches){
+      if(directionPanel.current) directionPanel.current.open=true;
+      if(advancedPanel.current) advancedPanel.current.open=true;
+    }
+  },[]);
   const board=useRef<HTMLElement>(null);
   const [playing,setPlaying]=useState(false);
   const [inspiration,setInspiration]=useState<number>();
@@ -173,7 +181,7 @@ export function CreativeStudio({ locale, kind, initial, requestedModel, onEdit, 
           <StudioModels locale={locale} model={model} choose={choose}/>
         </div>
         <div className="studio-selected">
-          <i aria-hidden="true">{video?<Clapperboard/>:<Sparkles/>}</i>
+          <ModelMark name={engine.label} video={video}/>
           <select id="studio-model" value={engine.label} onChange={e=>choose(available.find(id=>models[id].label===e.target.value)??first)}>
             {available.map(id=><option key={id} value={models[id].label}>{models[id].label}</option>)}
           </select>
@@ -201,7 +209,9 @@ export function CreativeStudio({ locale, kind, initial, requestedModel, onEdit, 
         <small>{t("Drop a local image · 2 MB max","أفلت صورة محلية · حتى ٢ ميجابايت")}</small>
       </div>
       {!needsPrompt(model) && <small>{t("This tool uses the reference only. The prompt is a draft note.", "تستخدم الأداة المرجع فقط. الوصف ملاحظة للمسودة.")}</small>}
-      <div className="creative-presets">
+      <details ref={directionPanel} className="studio-section">
+        <summary>{t("Camera, lighting & lens","الكاميرا والإضاءة والعدسة")}</summary>
+        <div className="creative-presets">
         {directions.map(({ icon: Icon, name, options }) => {
           const labels = options.map(([en, ar]) => t(en, ar));
           const selected = labels.find(label => prompt.split("\n").includes(label)) ?? "";
@@ -212,6 +222,7 @@ export function CreativeStudio({ locale, kind, initial, requestedModel, onEdit, 
             </select></label>;
         })}
       </div>
+      </details>
       {initial && !initialRatios.includes(initial.ratio) && <small>{t("This draft’s ratio is unavailable. Review the new framing before saving.", "نسبة المسودة غير متاحة. راجع الإطار قبل الحفظ.")}</small>}
       <fieldset><legend>{t("Aspect ratio","نسبة الأبعاد")}</legend>
         <div className="creative-ratios">{engine.ratios.map(value =>
@@ -226,21 +237,26 @@ export function CreativeStudio({ locale, kind, initial, requestedModel, onEdit, 
           {Array.from({length:9},(_,i)=><option key={i} value={i+2}>{i+2} s</option>)}</select></label>
         <label>{t("Audio","الصوت")}<span className="studio-fixed">{t("Silent","صامت")}</span></label>
       </div>}
+      {(caps.seed || caps.negative) && <details ref={advancedPanel} className="studio-section">
+        <summary>{t("Advanced settings","إعدادات متقدمة")} · {count}×</summary>
       {caps.seed && <div className="creative-presets">
         <label>{t("Seed", "البذرة")}<input type="number" min={0} max={2147483647 - count + 1} placeholder={t("Auto", "تلقائي")} value={seed} onChange={e => edit({seed:e.target.value})} /></label>
         <label>{t("Outputs", "المخرجات")}<select value={count} onChange={e => edit({count:Number(e.target.value)})}>
           {[1,3].map(n => <option key={n}>{n}</option>)}</select></label>
       </div>}
       {caps.negative && <label>{t("Negative prompt", "الوصف السلبي")}<textarea rows={2} maxLength={500} dir="auto" value={negative} onChange={e => edit({negative:e.target.value})} /></label>}
+      </details>}
+      <div className="studio-submit">
       <div className="creative-row creative-total">
-        <small>{t("Estimated cost","التكلفة التقديرية")} · {count} × {cost?cost/count:"–"}</small>
+        <small>{t("Cloud estimate","تقدير سحابي")} · {count} × {cost?cost/count:"–"}</small>
         <strong aria-live="polite">{cost===undefined?"…":cost===null?t("Unavailable","غير متاح"):cost+" "+t("credits","رصيد")}</strong>
       </div>
       <div className="creative-actions">
         <button className="button primary" type="submit" value="demo"><Sparkles />{t("Local demo", "عرض محلي")}</button>
         <button className="button secondary" type="submit" value="review">{t("Review draft", "راجع المسودة")}</button>
       </div>
-      <small className="studio-disclosure">{t("Local demo uses sample stills and costs 0 credits.","العرض المحلي يستخدم صورًا توضيحية ولا يستهلك رصيدًا.")}</small>
+      <small className="studio-disclosure">{t("Demo uses sample stills · 0 credits. Draft settings only.","العرض صور توضيحية مجانية. الإعدادات للمسودة فقط.")}</small>
+      </div>
     </form>
     <div className="creative-work">
       {!video && model==="flux-schnell" && <WorkersPanel locale={locale} prompt={prompt}
@@ -266,8 +282,8 @@ export function CreativeStudio({ locale, kind, initial, requestedModel, onEdit, 
           <span data-playing={playing}><i style={{animationDuration:seconds+"s"}}/></span><small dir="ltr">{seconds}s</small>
         </div>}
         <div className="creative-row studio-caption">
-          <div><strong>{sampleMode?t("Sample art · not generated","صورة توضيحية · غير مولّدة"):t("Local reference","مرجع محلي")}</strong>
-          <small dir="ltr">{ratio} · {format}</small></div>
+          <div><strong>{sampleMode?video?t("Sample still · local pan only","صورة توضيحية · حركة محلية فقط"):t("Sample art · not generated","صورة توضيحية · غير مولّدة"):t("Local reference","مرجع محلي")}</strong>
+          <small>{t("Draft","مسودة")} · <bdi dir="ltr">{ratio} · {format}</bdi></small></div>
           <button type="button" className="field-action" onClick={openCanvas}><PanelTopOpen/>{t("Save still to Canvas","حفظ الصورة في لوحة التصميم")}</button>
         </div>
         {active && fileUrl && <button type="button" className="field-action" onClick={() => setActive(undefined)}>{t("Show reference", "عرض المرجع")}</button>}

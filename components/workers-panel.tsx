@@ -63,7 +63,7 @@ export function WorkersPanel({locale,prompt,compatible}:{
       <Image unoptimized src={url} alt={t("Generated FLUX image","صورة مولّدة بنموذج FLUX")} width={1024} height={1024}
         style={{width:"100%",height:"auto",maxHeight:"46vh",objectFit:"contain"}} onError={()=>setFailure("preview")}/>
       <div className="creative-row">
-        <span role="status">{t("Saved privately","محفوظة بشكل خاص")} · {result.elapsedMs} ms
+        <span role="status">{t("Generated FLUX image · Saved privately","صورة FLUX مولّدة · محفوظة بشكل خاص")} · {result.elapsedMs} ms
           {result.neurons!==null && " · "+result.neurons.toLocaleString(locale)+" neurons"}</span>
         <a className="button secondary" href={url}><Download size={16}/>{t("Download JPEG","تنزيل JPEG")}</a>
       </div>

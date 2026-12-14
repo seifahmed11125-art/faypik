@@ -19,7 +19,7 @@ export const routeLabels = {
   "image-tools": ["Free image tools", "أدوات الصور المجانية"],
   campaign: ["Campaign generator", "مولّد الحملات"],
   brand: ["Brand kit", "هوية العلامة"],
-  tools: ["AI Tools", "أدوات الذكاء الاصطناعي"],
+  tools: ["Creative tools", "أدوات الإبداع"],
   assistant: ["AI Assistant", "المساعد الذكي"],
   projects: ["Projects", "المشاريع"],
   generate: ["Generation history", "سجل التوليد"],
