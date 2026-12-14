@@ -1,5 +1,7 @@
 "use client";
 
+import type { Preview } from "../lib/server/fx";
+
 import { Turnstile } from "./turnstile";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -96,11 +98,11 @@ function Plan({ locale, plan }: { locale: Locale; plan: Tier }) {
   return <>{pick(locale, en, ar)}</>;
 }
 
-export function Pricing({ locale }: { locale: Locale }) {
+export function Pricing({ locale, fx }: { locale: Locale; fx:Preview }) {
   const catalog = useRemote<{ environment: "test" | "live" | null; offers: Offer[] }>("/api/billing?catalogue=1");
   return <>
     <Feedback locale={locale} error={catalog.issue} loading={catalog.loading} />
-    <PriceGuide locale={locale} offers={catalog.data?.offers ?? []}
+    <PriceGuide fx={fx} locale={locale} offers={catalog.data?.offers ?? []}
       environment={catalog.data?.environment ?? null} loading={catalog.loading} />
   </>;
 }

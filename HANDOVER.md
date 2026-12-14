@@ -1,5 +1,11 @@
 # Filuma — HANDOVER
 
+## USD pricing and Egypt payment review · 14 December 2026
+
+USD replaces independent regional prices for plans and packs. Both currencies appear in EN and AR. The [scenario table and payment roadmap](docs/financial-scenarios.md) supersede prior EGP assumptions. The CBE sell rate dated 10 December is a historical demonstration only. Local tests cover piastre rounding, stale and altered rates, quote expiry, underpayment, currency and product mismatch and replay. Pricing tests, eight Playwright cases, lint, typecheck and one production build passed.
+
+No live FX ingestion, payment or renewal changes. The ten-minute lock is simulated in memory only. Block checkout until legacy offers are replaced, persistent quotes are reconciled against authenticated provider payments and merchant eligibility and method-specific terms are approved. No receipt-based activation. Preserve P0 controls, the paused 40-credit policy and existing generation estimates.
+
 ## Financial review · 14 December 2026
 
 [Scenario results and endpoint evidence](docs/financial-scenarios.md) supersede older pricing and welcome proposals. Paid plans and payment settings are unchanged. The public calculator uses read-only server estimates. Dynamic settings cannot authorize generation. The existing Wan 81-frame estimate is 87 credits. Live revisions must cover the server cost floor and meet the existing ceiling. Unbounded compute stays blocked.

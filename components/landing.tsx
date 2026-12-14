@@ -1,3 +1,4 @@
+import type { Preview } from "../lib/server/fx";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -17,7 +18,7 @@ import { LandingStudioDemo } from "./landing-studio-demo";
  * Public marketing home. Deliberately outside the workspace shell so the product has a cinematic
  * front door, transparent pricing math, interactive workflow demos and bilingual parity.
  */
-export function Landing({ locale }: { locale: Locale }) {
+export function Landing({ locale, fx }: { locale: Locale; fx:Preview }) {
   const t = (en: string, ar: string) => pick(locale, en, ar);
   const otherLocale = locale === "en" ? "ar" : "en";
   const available = availableModels.length;
@@ -47,7 +48,7 @@ export function Landing({ locale }: { locale: Locale }) {
     [
       Globe2,
       t("Arabic-first, not translated", "عربي أولًا، مش ترجمة"),
-      t("Native RTL layouts, Egyptian-friendly Arabic microcopy, and EGP pricing tuned for local purchasing power.", "واجهات من اليمين لليسار، ونصوص عربية مكتوبة أصلًا، وأسعار بالجنيه المصري للقوة الشرائية المحلية."),
+      t("Native RTL layouts, Egyptian-friendly Arabic microcopy, and EGP estimates based on USD prices.", "واجهات من اليمين لليسار، ونصوص عربية مكتوبة أصلًا، ومقابل تقديري بالجنيه المصري لأسعار الدولار."),
     ],
     [
       Layers3,
@@ -155,8 +156,8 @@ export function Landing({ locale }: { locale: Locale }) {
           <div>
             <span className="ribbon-metric">USD · EGP</span>
             <div>
-              <strong>{t("Regional pricing", "تسعير إقليمي")}</strong>
-              <small>{t("EGP set for local purchasing power, not FX markup.", "الجنيه للقوة الشرائية، مش هامش تحويل.")}</small>
+              <strong>{t("One USD price", "سعر موحّد بالدولار")}</strong>
+              <small>{t("See the estimated equivalent in EGP.", "اعرف المقابل التقريبي بالجنيه.")}</small>
             </div>
           </div>
           <div>
@@ -321,8 +322,8 @@ export function Landing({ locale }: { locale: Locale }) {
               <h2>{t("An Arabic creative experience, not a translated menu", "تجربة إبداعية عربية، مش قائمة مترجمة")}</h2>
               <p>
                 {t(
-                  "Right-to-left layouts, Arabic numerals and date formatting, Egyptian-friendly microcopy and EGP checkout. Arabic typography inside generated images is the next milestone — we will not claim it before it works.",
-                  "واجهات من اليمين لليسار، وتنسيق أرقام وتواريخ عربي، ونصوص قريبة من المستخدم المصري، ودفع بالجنيه. الطباعة العربية داخل الصور المولّدة هي المرحلة القادمة — ومش هنتحقق منها قبل ما تعمل فعليًا."
+                  "Right-to-left layouts, Arabic numerals and date formatting, Egyptian-friendly microcopy and EGP price previews. Arabic typography inside generated images is the next milestone — we will not claim it before it works.",
+                  "واجهات من اليمين لليسار، وتنسيق أرقام وتواريخ عربي، ونصوص قريبة من المستخدم المصري، وعرض تقديري للأسعار بالجنيه. الطباعة العربية داخل الصور المولّدة هي المرحلة القادمة — ومش هنتحقق منها قبل ما تعمل فعليًا."
                 )}
               </p>
               <Link className="button secondary" href={`/${otherLocale}/pricing`}>
@@ -342,7 +343,7 @@ export function Landing({ locale }: { locale: Locale }) {
         </section>
 
         <section className="landing-section" id="pricing">
-          <LandingPricing locale={locale} />
+          <LandingPricing fx={fx} locale={locale} />
         </section>
 
         <section className="landing-section" id="faq">

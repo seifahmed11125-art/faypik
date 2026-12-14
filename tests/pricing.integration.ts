@@ -4,16 +4,39 @@ import { fixedRequest, meteredImage, simulate, trialSimulation, validateRevision
 import { modelCredits, plans } from "../lib/pricing";
 import { POST } from "../app/api/estimates/route";
 
+import { historicalPreview, piastres, simulateLock, snapshot } from "../lib/server/fx";
+assert.deepEqual(plans.map(p=>[p.usd,p.credits]),[[0,0],[9,900],[19,1900],[39,3900],[99,9900]]);
+const start=snapshot.asOf;
+const preview=historicalPreview();
+assert.deepEqual(Object.values(preview.amounts),[48870,103169,211768,537566,65160,298648,814494]);
+assert.equal(piastres(1,500050),5001);
+assert.equal(piastres(9,600000),54000);
+for(const bad of [0,-1,0.1,NaN,Infinity,Number.MAX_SAFE_INTEGER]) assert.throws(()=>piastres(9,bad));
+assert.throws(()=>simulateLock("lite",start,null));
+assert.throws(()=>simulateLock("lite",start-1));
+assert.throws(()=>simulateLock("lite",start+86400000));
+assert.throws(()=>simulateLock("free",start));
+assert.throws(()=>simulateLock("lite",start,{...snapshot,rateE4:1}));
+const lock=simulateLock("lite",start);
+assert.equal(lock.expires,start+600000);
+assert.equal(lock.total,preview.amounts.lite);
+assert.equal(simulateLock("pack-1000",start+86399900).expires,start+86400000);
+assert.equal(lock.matchOnce(start,"lite","EGP",lock.total-1),false);
+assert.equal(lock.matchOnce(start,"lite","USD",lock.total),false);
+assert.equal(lock.matchOnce(start,"starter","EGP",lock.total),false);
+assert.equal(simulateLock("lite",start).matchOnce(lock.expires,"lite","EGP",lock.total),false);
+assert.equal(lock.matchOnce(start,"lite","EGP",lock.total),true);
+assert.equal(lock.matchOnce(start,"lite","EGP",lock.total),false);
+
 const image={id:"flux-schnell",resolution:"1 MP",references:0,quality:"standard",seconds:0,audio:false,count:1};
 const clip={...image,id:"wan-22",seconds:2,resolution:"480p"};
 const reject=(settings:Record<string,unknown>)=>assert.throws(()=>simulate(settings),{code:"unsupported_configuration"});
-assert.deepEqual(plans.map(p=>[p.usd,p.egp,p.credits]),[[0,0,0],[9,399,900],[19,849,1900],[39,1699,3900],[99,4299,9900]]);
 for (const item of products) for(const currency of currencies) {
   const s=scenario(item,currency,baseline);
   assert.ok(s.share<=targetShare && s.contribution>0);
 }
 assert.ok(unitBudget(downside)<microsPerCredit);
-assert.ok(scenario(plans[1],"EGP",downside).contribution<0);
+assert.ok(scenario(plans[1],"EGP",downside).contribution>0);
 assert.equal(simulate({...clip,id:"wan-preset",seconds:5}).each,modelCredits["wan-22"]);
 assert.equal(simulate({...image,id:"seedream",resolution:"1K",references:2,count:4}).micros,216000);
 assert.equal(simulate({...image,id:"recraft",resolution:"SVG",quality:"Pro"}).micros,300000);

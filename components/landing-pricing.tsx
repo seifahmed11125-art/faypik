@@ -1,5 +1,8 @@
 "use client";
 
+import { dualPrice, FxNotice } from "./fx-preview";
+import type { Preview } from "../lib/server/fx";
+
 import Link from "next/link";
 import { useState } from "react";
 import { Check } from "lucide-react";
@@ -9,7 +12,7 @@ import { href, pick, type Locale } from "../lib/routes";
 /**
  * Interactive USD / EGP pricing preview for the public landing page.
  */
-export function LandingPricing({ locale }: { locale: Locale }) {
+export function LandingPricing({ locale, fx }: { locale: Locale; fx:Preview }) {
   const t = (en: string, ar: string) => pick(locale, en, ar);
   const [currency, setCurrency] = useState<"USD" | "EGP">("USD");
 
@@ -19,7 +22,7 @@ export function LandingPricing({ locale }: { locale: Locale }) {
         <div className="landing-heading">
           <span className="section-kicker">{t("Pricing", "الأسعار")}</span>
           <h2>{t("Pricing that survives your invoice", "أسعار تصمد أمام الفاتورة")}</h2>
-          <p>{t("USD is the base price. EGP is set for local purchasing power. No unlimited plan.", "الدولار هو السعر الأساسي، والجنيه مُحدد للقوة الشرائية المحلية. مفيش باقة غير محدودة.")}</p>
+          <p><FxNotice fx={fx} locale={locale}/></p>
         </div>
         <div className="currency-switch" role="group" aria-label={t("Currency", "العملة")}>
           {(["USD", "EGP"] as const).map((code) => (
@@ -38,14 +41,7 @@ export function LandingPricing({ locale }: { locale: Locale }) {
       <div className="landing-plans">
         {plans.map((plan) => {
           const isFeatured = plan.id === "creator";
-          const priceLabel =
-            plan.usd === 0
-              ? currency === "USD"
-                ? "$0"
-                : t("0 EGP", "٠ جنيه")
-              : currency === "USD"
-                ? `$${plan.usd}`
-                : `${plan.egp.toLocaleString("en-US")} ${t("EGP", "جنيه")}`;
+          const [priceLabel,alternate] = dualPrice(fx,plan.id,plan.usd,currency,locale);
 
           return (
             <article key={plan.id} className={isFeatured ? "featured" : undefined}>
@@ -53,8 +49,8 @@ export function LandingPricing({ locale }: { locale: Locale }) {
                 <h3>{pick(locale, plan.name[0], plan.name[1])}</h3>
                 {isFeatured && <span className="plan-badge">{t("Featured", "مميزة")}</span>}
               </div>
-              <div className="landing-price">
-                <strong>{priceLabel}</strong>
+              <div className="landing-price" style={{flexWrap:"wrap"}}>
+                <strong style={currency==="EGP"?{fontSize:"1.2rem"}:undefined}><bdi>{priceLabel}</bdi></strong>
                 <small>{t("per month", "شهريًا")}</small>
               </div>
               <p className="plan-credits">
@@ -66,13 +62,7 @@ export function LandingPricing({ locale }: { locale: Locale }) {
                 <li><Check size={13} />{t(`Up to ${plan.maxImage}px`, `حتى ${plan.maxImage} بكسل`)}</li>
                 <li><Check size={13} />{plan.commercial ? t("Commercial rights", "ترخيص تجاري") : t("Personal trial", "تجربة شخصية")}</li>
               </ul>
-              <small className="plan-alt">
-                {plan.egp === 0
-                  ? t("No card required", "بدون بطاقة")
-                  : currency === "USD"
-                    ? `${plan.egp.toLocaleString("en-US")} ${t("EGP regional", "جنيه إقليمي")}`
-                    : `$${plan.usd} USD`}
-              </small>
+              <small className="plan-alt"><bdi>{alternate}</bdi>{!plan.usd && t(" · No card required"," · بدون بطاقة")}</small>
             </article>
           );
         })}

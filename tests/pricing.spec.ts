@@ -56,3 +56,16 @@ test("pricing simulation updates resolution, reference and audio charges",async(
   await expect(panel.getByLabel("Cloud model").locator("option")).toHaveCount(3);
   await expect(panel.getByText("Two-second reveal")).toBeVisible();
 });
+
+
+test("USD and historical EGP stay visible when switching the primary currency",async({page})=>{
+  await page.goto("/en/pricing");
+  const lite=page.locator('[data-plan="lite"] .pg-price bdi');
+  await expect(lite).toHaveText(["$9","488.70 EGP"]);
+  await page.getByRole("button",{name:"EGP",exact:true}).click();
+  await expect(lite).toHaveText(["488.70 EGP","$9"]);
+  await expect(page.locator(".pg-packs strong").first()).toContainText("651.60 EGP · $12");
+  await page.goto("/ar/pricing");
+  await expect(page.locator('[data-plan="studio"] .pg-price')).toContainText("$99");
+  await expect(page.locator(".pg-packs strong").first()).toContainText("ج.م");
+});

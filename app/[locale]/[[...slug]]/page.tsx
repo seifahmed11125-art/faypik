@@ -1,3 +1,4 @@
+import { historicalPreview } from "../../../lib/server/fx";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { Shell } from "../../../components/shell";
@@ -51,7 +52,7 @@ export default async function Page({ params }: PageProps<"/[locale]/[[...slug]]"
   const { locale: language, slug } = await params;
   const locale = language as Locale;
 
-  if (!slug || slug.length === 0) return <Landing locale={locale} />;
+  if (!slug || slug.length === 0) return <Landing fx={historicalPreview()} locale={locale} />;
 
   const route = routeFrom(slug);
   const views = {
@@ -68,7 +69,7 @@ export default async function Page({ params }: PageProps<"/[locale]/[[...slug]]"
     generate: <Generation locale={locale} />,
     models: <Models locale={locale} />,
     projects: <Projects locale={locale} />,
-    pricing: <Pricing locale={locale} />,
+    pricing: <Pricing fx={historicalPreview()} locale={locale} />,
     billing: <Billing locale={locale} />,
     account: <Account locale={locale} />,
     admin: <Admin locale={locale} />,

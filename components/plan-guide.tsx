@@ -3,21 +3,22 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ArrowDown, Layers } from "lucide-react";
-import { money, type Offer } from "../lib/commerce";
+import { dualPrice, FxNotice } from "./fx-preview";
+import type { Preview } from "../lib/server/fx";
+import type { Offer } from "../lib/commerce";
 import { BudgetPlanner } from "./budget-planner";
 import { plans, creditPacks } from "../lib/pricing";
 import { budgetSplit } from "../lib/selector";
 import { href, pick, type Locale } from "../lib/routes";
 import "./plan-guide.css";
 
-export function PriceGuide({locale,offers,environment,loading}:{
-  locale:Locale; offers:Offer[]; environment:"test"|"live"|null; loading:boolean;
+export function PriceGuide({fx,locale,offers,environment,loading}:{
+  fx:Preview; locale:Locale; offers:Offer[]; environment:"test"|"live"|null; loading:boolean;
 }) {
   const t=(en:string,ar:string)=>pick(locale,en,ar);
   const fmt=(n:number)=>n.toLocaleString(locale);
   const [currency,setCurrency]=useState<"USD"|"EGP">("USD");
   const [planId,setPlanId]=useState("starter");
-  const amount=(usd:number,egp:number)=>money((currency==="USD"?usd:egp)*100,currency,locale);
   function volume(n:number) {
     const {images,clips}=budgetSplit(n);
     return t(`≈ ${fmt(images)} images or ${fmt(clips)} clips`,`≈ ${fmt(images)} صورة أو ${fmt(clips)} مقطع`);
@@ -32,15 +33,17 @@ export function PriceGuide({locale,offers,environment,loading}:{
         {(["USD","EGP"] as const).map(code=><button key={code} aria-pressed={currency===code} onClick={()=>setCurrency(code)}>{code}</button>)}
       </div>
     </header>
+    <p><FxNotice fx={fx} locale={locale}/></p>
     <div className="pg-plans">{plans.map(p=>{
       const offer=offers.find(o=>o.currency===currency && o.kind==="subscription" && o.plan===p.id);
       const n=p.credits || p.welcomeCredits;
       const name=t(...p.name);
+      const [price,alt]=dualPrice(fx,p.id,p.usd,currency,locale);
       return <article key={p.id} data-plan={p.id}>
         <div className="pg-orbit" aria-hidden="true"><i/><i/><i/></div>
         <h2>{name}</h2>
         <p>{t(...p.audience)}</p>
-        <div className="pg-price"><bdi>{amount(p.usd,p.egp)}</bdi> {p.usd>0 && <span>{t("/ mo","شهريًا")}</span>}</div>
+        <div className="pg-price"><bdi>{price}</bdi> {p.usd>0 && <span>{t("/ mo","شهريًا")}</span>}<br/><span><bdi>{alt}</bdi></span></div>
         <strong>{fmt(n)} {p.credits?t("credits / month","رصيد شهريًا"):t("welcome credits · paused","رصيد ترحيبي · متوقف")}</strong>
         <p>{p.credits?volume(n):t("Up to 3 images or one 2s clip","حتى ٣ صور أو مقطع لثانيتين")}</p>
         <ul>
@@ -63,7 +66,7 @@ export function PriceGuide({locale,offers,environment,loading}:{
     </div>
     <h2>{t("Credit packs","باقات الرصيد")}</h2>
     <div className="pg-packs">{creditPacks.map(pack=><Link key={pack.credits} href={href(locale,"account")}>
-      <strong>{t(pack.name[0],pack.name[1])} · <bdi>{amount(pack.usd,pack.egp)}</bdi></strong>
+      <strong>{t(pack.name[0],pack.name[1])}<br/>{dualPrice(fx,"pack-"+pack.credits,pack.usd,currency,locale).map((label,i)=><bdi key={label}>{i?" · ":""}{label}</bdi>)}</strong>
       <p>{volume(pack.credits)}</p>
       {environment?t("Buy credits","اشترِ رصيدًا"):t("Available at launch","متاح عند الإطلاق")} ↗
     </Link>)}</div>

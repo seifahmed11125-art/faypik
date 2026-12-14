@@ -6,17 +6,30 @@
 
 Amounts below are monthly contribution in USD equivalent after the modeled costs, before payroll, marketing and other overhead. They do not measure net profit.
 
-Plan | USD / EGP | Credits | USD base | EGP base | USD downside | EGP downside
----|---:|---:|---:|---:|---:|---:
-Lite | 9 / 399 | 900 | 4.38 | 3.54 | 1.49 | −0.68
-Starter | 19 / 849 | 1,900 | 10.38 | 8.70 | 6.03 | 1.54
-Creator | 39 / 1,699 | 3,900 | 22.36 | 18.19 | 15.12 | 5.38
-Studio | 99 / 4,299 | 9,900 | 58.33 | 47.49 | 42.38 | 17.51
+USD is canonical. The historical example uses the [CBE average market USD sell rate](https://www.cbe.org.eg/en/economic-research/statistics/exchange-rates?visible=1&width=1850) of 54.2996 EGP on 10 December 2026 ([historical lookup](https://www.cbe.org.eg/en/economic-research/statistics/exchange-rates/historical-data)). It is expired for checkout. The toggle changes emphasis only.
 
-- Base assumes 50 EGP/USD, 2% refunds, 14% inclusive tax, fees of 2.75% plus $0.06 on gross, $0.15 storage, $0.60 infrastructure and two $0.10 trials per payer.
-- Downside assumes 65 EGP/USD, 8% refunds, same tax, 5% plus $0.10 fees, $0.50 storage, $1 infrastructure, ten trials and 30% higher provider rates. These are sensitivity inputs, not contracted charges or tax determinations.
-- Net sales = gross × (1 − refunds) / (1 + tax) − fees. Allocate at most 35% of the lowest net sales per credit across plans and packs. The EGP 15,000 pack limits provider spend to $0.002328 per credit. Round each output up to whole credits before multiplying by 1–4 independent jobs. Preserve higher FLUX preset floors.
-- At full use the base inference share reaches 28.0–28.2% for USD subscriptions and 31.4–32.2% for EGP, up to 35% including packs. At unchanged credits downside reaches 40.6%, 60.0% and 65.1% respectively. Restoring the target then requires rebasing to $0.001252 of original provider cost per credit. Pause and review rates if FX or costs drift. Lite EGP breaks even at 3.23 trials per payer under stress. Start with at most two per payer equivalent if approved.
+Plan | USD | Illustrative EGP | Credits | USD base | EGP base | USD downside | EGP downside
+---|---:|---:|---:|---:|---:|---:|---:
+Lite | 9 | 488.70 | 900 | 4.38 | 4.39 | 1.49 | 0.97
+Starter | 19 | 1,031.69 | 1,900 | 10.38 | 10.38 | 6.03 | 4.93
+Creator | 39 | 2,117.68 | 3,900 | 22.36 | 22.37 | 15.12 | 12.86
+Studio | 99 | 5,375.66 | 9,900 | 58.33 | 58.33 | 42.38 | 36.63
+
+The 1,000 / 5,000 / 15,000 packs cost $12 / $55 / $150, equivalent to EGP 651.60 / 2,986.48 / 8,144.94 at the same rate. Each amount is rounded once to the nearest piastre, ties up.
+
+- Base assumes settlement at the quoted rate, 2% refunds, 14% inclusive tax, 2.75% fees on gross plus EGP 3 locally or $0.06 for USD, $0.15 storage, $0.60 infrastructure and two $0.10 trials per payer.
+- Downside locks at 60 and settles at 65 EGP/USD. It assumes 8% refunds, same tax, 5% plus EGP 6 or $0.10 fees, $0.50 storage, $1 infrastructure, ten trials and 30% higher provider rates. These are sensitivity inputs. Verify actual tax treatment, processor fees and settlement spread before launch.
+- Net sales = settlement value × (1 − refunds) / (1 + tax) − fees. The 35% target permits $0.002889 per credit across plans and packs at baseline. Hold the reviewed $0.002328 ceiling to preserve model estimates. Round each output up to whole credits before multiplying by 1–4 independent jobs. Preserve higher FLUX preset floors.
+- Full-use subscription inference consumes 28.0–28.2% in the base case. Downside reaches 40.6% in USD and 44.0% in EGP. Restoring 35% under those conditions requires a $0.001853 ceiling in original provider costs. Recheck settlement spreads and model rates before activation. No allocation reduction recommended.
+
+## Egypt payment roadmap · blocked
+
+- [Paymob methods](https://developers.paymob.com/paymob-docs/getting-started/overview) list Visa, Mastercard, Vodafone Cash, Orange Cash, e& money and We Pay. Prefer hosted card checkout with 3DS and manual monthly renewal. [Tokenized subscriptions](https://www.paymob.com/en/subscriptions) exist, but require written approval for the actual merchant, card integration, currency and variable renewal amounts, explicit consent, advance price notice and cancellation. Keep all wallets manual unless separately verified. Packs are one-time only.
+- [EBC describes InstaPay and IPN](https://www.egyptianbanks.com/instant-payment-network/). Filuma has no verified merchant collection integration. Require an approved bank or PSP contract with order references, authenticated event and status inquiry, settlement and refund procedures. Exclude personal transfers, screenshots and uploaded receipts.
+- [Paymob public standard pricing](https://paymob.com/en/pricing) lists 2.75% plus EGP 3 and weekly bank settlement. Confirm business and beneficial-owner verification, Egyptian settlement account, digital AI credit eligibility, domestic and international pricing, method-specific fees, tax, reserve, chargebacks and payout delays in writing. [Refund API](https://developers.paymob.com/paymob-docs/developers/manage-payment-apis/refund) availability does not establish every rail's partial refunds, cutoff or fee treatment. Require each method to pass refund and reversal reconciliation independently.
+- The simulation pins the dated CBE observation server-side. Its conservative 24-hour validity starts at Cairo midnight on the published date. No clock refresh, live feed or fallback. Before launch procure an authorized timestamped source, retain provenance and immutable rate versions, reject future, missing, stale, anomalous or conflicting observations and disable checkout on errors. Simulate a ten-minute lock capped by source expiry. Never let the client choose rates, totals or timestamps.
+- Replace legacy fixed EGP offers before enabling checkout. Persist a single-use quote bound to workspace, buyer, SKU, credits, currency, source, timestamp, expiry, tax, fees and final minor units. Disclose all line items, renewal terms and total before consent. Require fresh approval on expiry. The local matching closure is a test fixture only.
+- Reuse Paymob's [HMAC verification](https://developers.paymob.com/paymob-docs/developers/webhook-callbacks-and-hmac/hmac), server inquiry and existing order ledger. Verify final success, environment, integration, merchant, order, exact currency and amount against the locked record. Apply entitlements atomically once. Reconcile late, partial or mismatched payments without granting benefits. Audit reversals. A redirect or browser claim cannot settle an order.
 
 ## Comparable customer spend
 
