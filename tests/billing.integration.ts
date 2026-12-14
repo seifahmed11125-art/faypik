@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
-import { reconcilePayment } from "../lib/server/billing";
+import { offers, reconcilePayment } from "../lib/server/billing";
 import { database } from "../lib/server/db";
 import { entitlement } from "../lib/server/entitlements";
 import { imageMime } from "../lib/server/files";
@@ -60,6 +60,11 @@ async function run() {
   const [{ id: pack }] = await db<{ id: string }[]>`insert into private.billing_offers
     (environment,kind,name,amount_minor,currency,credits,payment_method_id)
     values ('test','credits','Test credits',500,'EGP',15,12) returning id`;
+  await db`update private.billing_offers set enabled=true where id=${pack}`;
+  assert.ok((await offers("test")).some(o=>o.id===pack));
+  await db`update private.billing_offers set amount_minor=501 where id=${pack}`;
+  assert.ok(!(await offers("test")).some(o=>o.id===pack));
+  await db`update private.billing_offers set amount_minor=500 where id=${pack}`;
   const [{ id: pro }] = await db<{ id: string }[]>`insert into private.billing_offers
     (environment,kind,plan_id,name,amount_minor,currency,credits,period_days,payment_method_id,renewal_method_id,provider_plan_id)
     values ('test','subscription','starter','Test Starter',900,'EGP',40,30,12,15,300) returning id`;

@@ -21,7 +21,8 @@ type Subscription = {
 export async function offers(environment: Environment) {
   return database()<Offer[]>`
     select id, kind, plan_id as plan, name, amount_minor as amount, currency, credits, period_days as days
-    from private.billing_offers where enabled and environment = ${environment} order by kind desc, amount_minor
+    from private.billing_offers where enabled and environment = ${environment}
+      and (currency <> 'EGP' or amount_minor % 100 = 0) order by kind desc, amount_minor
   `;
 }
 
@@ -73,6 +74,7 @@ export async function checkout(scope: Scope, environment: Environment, body: Rec
       select ${scope.workspaceId},id,environment,kind,amount_minor,currency,plan_id,credits,
         period_days,payment_method_id,renewal_method_id,provider_plan_id,${billingTermsVersion}
       from private.billing_offers where enabled and environment = ${environment} and id = ${id}
+        and (currency <> 'EGP' or amount_minor % 100 = 0)
       returning *
     `;
     if (!row) throw new Problem(404, "offer_unavailable");

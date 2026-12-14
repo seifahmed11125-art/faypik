@@ -4,8 +4,8 @@ import { pick, type Locale } from "../lib/routes";
 export function dualPrice(fx:Preview,id:string,usd:number,primary:"USD"|"EGP",locale:Locale) {
   const cents=usd===0?0:fx.amounts[id];
   const dollars=usd?"$"+usd:"$0.00";
-  const pounds=Number.isSafeInteger(cents)
-    ? (cents/100).toLocaleString(locale,{minimumFractionDigits:usd?2:0,maximumFractionDigits:2})+pick(locale," EGP"," ج.م")
+  const pounds=Number.isSafeInteger(cents) && cents%100===0
+    ? (cents/100).toLocaleString(locale,{maximumFractionDigits:0})+pick(locale," EGP"," ج.م")
     : pick(locale,"EGP unavailable","الجنيه غير متاح");
   return primary==="USD"?[dollars,pounds]:[pounds,dollars];
 }

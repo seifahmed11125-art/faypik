@@ -10,12 +10,12 @@ USD is canonical. The historical example uses the [CBE average market USD sell r
 
 Plan | USD | Illustrative EGP | Credits | USD base | EGP base | USD downside | EGP downside
 ---|---:|---:|---:|---:|---:|---:|---:
-Lite | 9 | 488.70 | 900 | 4.38 | 4.39 | 1.49 | 0.97
-Starter | 19 | 1,031.69 | 1,900 | 10.38 | 10.38 | 6.03 | 4.93
-Creator | 39 | 2,117.68 | 3,900 | 22.36 | 22.37 | 15.12 | 12.86
-Studio | 99 | 5,375.66 | 9,900 | 58.33 | 58.33 | 42.38 | 36.63
+Lite | 9 | 489 | 900 | 4.38 | 4.39 | 1.49 | 0.97
+Starter | 19 | 1,032 | 1,900 | 10.38 | 10.39 | 6.03 | 4.93
+Creator | 39 | 2,118 | 3,900 | 22.36 | 22.37 | 15.12 | 12.86
+Studio | 99 | 5,376 | 9,900 | 58.33 | 58.34 | 42.38 | 36.63
 
-The 1,000 / 5,000 / 15,000 packs cost $12 / $55 / $150, equivalent to EGP 651.60 / 2,986.48 / 8,144.94 at the same rate. Each amount is rounded once to the nearest piastre, ties up.
+The 1,000 / 5,000 / 15,000 packs cost $12 / $55 / $150, equivalent to EGP 652 / 2,987 / 8,145 at the same rate. Each converted price rounds upward once to a whole pound before encoding in piastres. A manual renewal uses a fresh quote under the same rule.
 
 - Base assumes settlement at the quoted rate, 2% refunds, 14% inclusive tax, 2.75% fees on gross plus EGP 3 locally or $0.06 for USD, $0.15 storage, $0.60 infrastructure and two $0.10 trials per payer.
 - Downside locks at 60 and settles at 65 EGP/USD. It assumes 8% refunds, same tax, 5% plus EGP 6 or $0.10 fees, $0.50 storage, $1 infrastructure, ten trials and 30% higher provider rates. These are sensitivity inputs. Verify actual tax treatment, processor fees and settlement spread before launch.

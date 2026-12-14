@@ -35,7 +35,7 @@ export function PriceGuide({fx,locale,offers,environment,loading}:{
     </header>
     <p><FxNotice fx={fx} locale={locale}/></p>
     <div className="pg-plans">{plans.map(p=>{
-      const offer=offers.find(o=>o.currency===currency && o.kind==="subscription" && o.plan===p.id);
+      const offer=offers.find(o=>o.currency===currency && o.kind==="subscription" && o.plan===p.id && (currency!=="EGP" || o.amount===fx.amounts[p.id]));
       const n=p.credits || p.welcomeCredits;
       const name=t(...p.name);
       const [price,alt]=dualPrice(fx,p.id,p.usd,currency,locale);

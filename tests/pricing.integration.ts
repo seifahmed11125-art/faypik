@@ -4,12 +4,24 @@ import { fixedRequest, meteredImage, simulate, trialSimulation, validateRevision
 import { modelCredits, plans } from "../lib/pricing";
 import { POST } from "../app/api/estimates/route";
 
-import { historicalPreview, piastres, simulateLock, snapshot } from "../lib/server/fx";
+import { money } from "../lib/commerce";
+import { historicalPreview, piastres, simulateLock, simulateRenewal, snapshot } from "../lib/server/fx";
 assert.deepEqual(plans.map(p=>[p.usd,p.credits]),[[0,0],[9,900],[19,1900],[39,3900],[99,9900]]);
 const start=snapshot.asOf;
 const preview=historicalPreview();
-assert.deepEqual(Object.values(preview.amounts),[48870,103169,211768,537566,65160,298648,814494]);
-assert.equal(piastres(1,500050),5001);
+assert.deepEqual(Object.values(preview.amounts),[48900,103200,211800,537600,65200,298700,814500]);
+assert.equal(piastres(1,500001),5100);
+assert.equal(piastres(1,499999),5000);
+assert.equal(piastres(0,542996),0);
+for (const [id,total] of Object.entries(preview.amounts)) {
+  assert.equal(simulateLock(id,start).total,total);
+  if (!id.startsWith("pack-")) assert.equal(simulateRenewal(id,start+600001).total,total);
+  for (const locale of ["en","ar"])
+    assert.equal(money(total,"EGP",locale),new Intl.NumberFormat(locale,{style:"currency",currency:"EGP",minimumFractionDigits:0,maximumFractionDigits:0}).format(total/100));
+}
+assert.throws(()=>simulateRenewal("pack-1000",start));
+assert.throws(()=>simulateRenewal("lite",start+86400000));
+assert.equal(money(900,"USD","en"),"$9.00");
 assert.equal(piastres(9,600000),54000);
 for(const bad of [0,-1,0.1,NaN,Infinity,Number.MAX_SAFE_INTEGER]) assert.throws(()=>piastres(9,bad));
 assert.throws(()=>simulateLock("lite",start,null));

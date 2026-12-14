@@ -11,5 +11,8 @@ export const billingTermsVersion = "2026-12-03-draft";
 export const localRoutes = ["privacy", "terms", "refunds"] as const;
 
 export function money(amount: number, currency: Offer["currency"], locale: string) {
-  return new Intl.NumberFormat(locale, { style: "currency", currency }).format(amount / 100);
+  // Preserve exact historical transactions, including any fractional adjustments.
+  const digits = currency === "EGP" && amount % 100 === 0 ? 0 : 2;
+  return new Intl.NumberFormat(locale, { style: "currency", currency,
+    minimumFractionDigits: digits, maximumFractionDigits: digits }).format(amount / 100);
 }

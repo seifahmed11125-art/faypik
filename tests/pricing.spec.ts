@@ -61,11 +61,13 @@ test("pricing simulation updates resolution, reference and audio charges",async(
 test("USD and historical EGP stay visible when switching the primary currency",async({page})=>{
   await page.goto("/en/pricing");
   const lite=page.locator('[data-plan="lite"] .pg-price bdi');
-  await expect(lite).toHaveText(["$9","488.70 EGP"]);
+  await expect(lite).toHaveText(["$9","489 EGP"]);
   await page.getByRole("button",{name:"EGP",exact:true}).click();
-  await expect(lite).toHaveText(["488.70 EGP","$9"]);
-  await expect(page.locator(".pg-packs strong").first()).toContainText("651.60 EGP · $12");
+  await expect(lite).toHaveText(["489 EGP","$9"]);
+  await expect(page.locator(".pg-packs strong").first()).toContainText("652 EGP · $12");
   await page.goto("/ar/pricing");
   await expect(page.locator('[data-plan="studio"] .pg-price')).toContainText("$99");
   await expect(page.locator(".pg-packs strong").first()).toContainText("ج.م");
+  await page.getByRole("button",{name:"EGP",exact:true}).click();
+  await expect(page.locator('[data-plan="studio"] .pg-price bdi').first()).toHaveText((5376).toLocaleString("ar")+" ج.م");
 });

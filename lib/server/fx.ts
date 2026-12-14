@@ -10,11 +10,11 @@ export const catalogue = [
   ...creditPacks.map(p=>({...p,id:"pack-"+p.credits})),
 ];
 
-// Whole USD prices × ten-thousandths of EGP, rounded once to nearest piastre.
+// Whole USD prices × ten-thousandths of EGP, ceil once to whole EGP, then encode in piastres.
 export function piastres(usd:number,rateE4:number) {
-  if (![usd,rateE4,usd*rateE4+50].every(Number.isSafeInteger) || usd<0 || rateE4<=0)
+  if (![usd,rateE4,usd*rateE4].every(Number.isSafeInteger) || usd<0 || rateE4<=0)
     throw new Error("invalid_conversion");
-  return Math.floor((usd*rateE4+50)/100);
+  return Math.ceil(usd*rateE4/10_000)*100;
 }
 
 export function historicalPreview() {
@@ -43,4 +43,10 @@ export function simulateLock(id:string,now:number,source:{day:string;asOf:number
       return true;
     }
   });
+}
+
+// Each manual renewal needs its own fresh quote and consent, never a rounded prior total.
+export function simulateRenewal(id:string,now:number,source:Parameters<typeof simulateLock>[2]=snapshot) {
+  if (!plans.some(p=>p.id===id && p.usd>0)) throw new Error("quote_unavailable");
+  return simulateLock(id,now,source);
 }
