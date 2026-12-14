@@ -1,0 +1,125 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { ArrowUpRight, Calculator } from "lucide-react";
+import Link from "next/link";
+import { plans } from "../lib/pricing";
+import type { choices } from "../lib/server/rate-card";
+import { href, pick, type Locale } from "../lib/routes";
+
+type Choice=typeof choices[number];
+type Estimate={key:string;each:number;credits:number};
+const samples=[
+  ["Glass campaign","حملة زجاجية","Amber perfume bottle on brushed steel, narrow rim light, soft ivory bounce, 85mm macro, negative space at left for copy, no lettering.","زجاجة عطر عنبرية فوق فولاذ مصقول، إضاءة حواف ضيقة وانعكاس عاجي ناعم، عدسة ماكرو 85 مم، مساحة فارغة يسارًا دون كتابة."],
+  ["Editorial portrait","بورتريه تحريري","Studio portrait in pleated indigo silk against warm plaster. Side light through linen, natural skin texture, quiet expression, chest-up framing.","بورتريه حريري نيلي أمام جدار دافئ، ضوء جانبي عبر الكتان، ملمس بشرة طبيعي وتعبير هادئ وكادر من الصدر."],
+  ["Two-second reveal","لقطة ثانيتين","One continuous slow push toward a ceramic cup on dark stone. A curl of steam crosses a shaft of morning light. Locked horizon, no cuts.","اقتراب بطيء متصل من فنجان خزفي فوق حجر داكن. يمر البخار في شعاع ضوء صباحي، أفق ثابت بلا قطع."],
+] as const;
+
+export function BudgetPlanner({locale,planId,setPlanId}:{locale:Locale;planId:string;setPlanId:(id:string)=>void}) {
+  const t=(en:string,ar:string)=>pick(locale,en,ar);
+  const fmt=(n:number)=>n.toLocaleString(locale);
+  const [list,setList]=useState<Choice[]>([]);
+  const [model,setModel]=useState("flux-schnell");
+  const [resolution,setResolution]=useState("");
+  const [quality,setQuality]=useState("standard");
+  const [duration,setDuration]=useState(0);
+  const [refs,setRefs]=useState(0);
+  const [audio,setAudio]=useState(false);
+  const [outputs,setOutputs]=useState("1");
+  const [custom,setCustom]=useState("100");
+  const [estimate,setEstimate]=useState<Estimate>();
+  const [error,setError]=useState("");
+  const plan=plans.find(p=>p.id===planId);
+  const trial=planId==="free";
+  const budget=plan?plan.credits||plan.welcomeCredits:custom===""?NaN:Number(custom);
+  const options=trial?list.filter(r=>r.trial):list;
+  const current=options.find(r=>r.id===model)??options[0];
+  const count=Number(outputs);
+  const valid=Number.isSafeInteger(count)&&count>=1&&count<=(trial?(current?.id==="wan-22"?1:3):4)
+    &&Number.isSafeInteger(budget)&&budget>=0;
+  const key=current && valid?JSON.stringify({id:current.id,quality:trial?"standard":quality,
+    resolution:trial?current.trial:resolution||current.resolutions[0],references:trial?0:refs,
+    seconds:trial?(current.id==="wan-22"?2:0):duration,audio:trial?false:audio,count,trial}):"";
+  useEffect(()=>{
+    const ac=new AbortController();
+    fetch("/api/estimates",{signal:ac.signal}).then(async r=>{
+      if(!r.ok) throw new Error();
+      setList(await r.json());
+    }).catch(()=>{if(!ac.signal.aborted)setError("catalogue");});
+    return ()=>ac.abort();
+  },[]);
+  useEffect(()=>{
+    if(!key) return;
+    const ac=new AbortController();
+    const timer=setTimeout(async()=>{
+      try {
+        const r=await fetch("/api/estimates",{method:"POST",headers:{"Content-Type":"application/json"},body:key,signal:ac.signal});
+        if(!r.ok) throw new Error();
+        const result=await r.json();
+        if(!ac.signal.aborted){setEstimate({...result,key});setError("");}
+      } catch { if(!ac.signal.aborted) setError(key); }
+    },150);
+    return ()=>{clearTimeout(timer);ac.abort();};
+  },[key]);
+  function select(r:Choice) {
+    setModel(r.id);setQuality("standard");setAudio(false);setRefs(r.refs[0]);setResolution(r.resolutions[0]);
+    setDuration(r.seconds[0]);setOutputs("1");
+  }
+  const result=estimate?.key===key?estimate:null;
+  const left=budget-(result?.credits??0);
+  return <section id="calculator" className="pg-calc" aria-labelledby="calc-title" tabIndex={-1}>
+    <div>
+      <h2 id="calc-title"><Calculator size={22}/>{t("Credit calculator","حاسبة الرصيد")}</h2>
+      <p>{t("Planning only · 14 Dec 2026. Up to four separate jobs. No charge or generation.","للتخطيط فقط · ١٤ ديسمبر ٢٠٢٦. حتى أربعة طلبات منفصلة دون خصم أو توليد.")}</p>
+      <div className="pg-fields">
+        <label>{t("Credit source","مصدر الرصيد")}
+          <select value={planId} onChange={e=>setPlanId(e.target.value)}>
+            {plans.map(p=><option key={p.id} value={p.id}>{t(...p.name)} · {fmt(p.credits||p.welcomeCredits)}</option>)}
+            <option value="custom">{t("Custom balance","رصيد مخصص")}</option>
+          </select>
+        </label>
+        {!plan && <label>{t("Available credits","الرصيد المتاح")}<input type="number" min="0" value={custom} onChange={e=>setCustom(e.target.value)}/></label>}
+        {current && <>
+          <label>{t("Cloud model","النموذج السحابي")}
+            <select dir="ltr" value={current.id} onChange={e=>select(options.find(r=>r.id===e.target.value)!)}>
+              {options.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}
+            </select>
+          </label>
+          {!trial && <>
+            <label>{t("Resolution","الدقة")}<select value={resolution||current.resolutions[0]} onChange={e=>{setResolution(e.target.value);setQuality("standard");}}>
+              {current.resolutions.map(r=><option key={r}>{r}</option>)}
+            </select></label>
+            {current.quality && <label>{t("Quality","الجودة")}<select value={quality} onChange={e=>setQuality(e.target.value)}>
+              <option value="standard">{t("Standard","قياسي")}</option>
+              <option disabled={current.quality==="HDR" && resolution==="720p"}>{current.quality}</option>
+            </select></label>}
+            {duration>0 && <label>{t("Seconds","الثواني")}<select value={duration} onChange={e=>setDuration(Number(e.target.value))}>
+              {current.seconds.map(s=><option key={s}>{s}</option>)}
+            </select></label>}
+            {current.audio && <label>{t("Audio","الصوت")}<select value={Number(audio)} onChange={e=>setAudio(e.target.value==="1")}>
+              <option value="0">{t("Off","بدون")}</option><option value="1">{t("On","مع صوت")}</option>
+            </select></label>}
+            {current.refs[1]>0 && <label>{t("Reference images","صور مرجعية")}<select value={refs} onChange={e=>setRefs(Number(e.target.value))}>
+              {Array.from({length:current.refs[1]-current.refs[0]+1},(_,i)=><option key={i}>{current.refs[0]+i}</option>)}
+            </select></label>}
+          </>}
+          <label>{t("Total outputs","عدد النتائج")}<input type="number" min="1" max={trial?(model==="wan-22"?1:3):4} value={outputs} onChange={e=>setOutputs(e.target.value)}/></label>
+        </>}
+      </div>
+      {trial?<><p>{t("Paused · One reviewed grant. Up to three eligible images or one silent 2-second clip. No renewal.","متوقف · منحة واحدة بعد المراجعة. حتى ثلاث صور مؤهلة أو مقطع صامت لثانيتين دون تجديد.")}</p>
+        {samples.map(([en,ar,p,a])=><details key={en}><summary>{t(en,ar)}</summary><p>{t(p,a)}</p></details>)}
+      </>:<p>{t("Only priced presets are shown. Planned models remain disabled. Sandbox rates are separate.","تظهر الإعدادات المسعّرة فقط. النماذج المخططة غير مفعّلة. للاختبار تسعير مستقل.")}</p>}
+    </div>
+    <div className="pg-total" aria-live="polite">
+      {error==="catalogue" || (key && error===key)?<p role="alert">{t("Estimate unavailable. Check settings.","التقدير غير متاح. تحقق من الإعدادات.")}</p>:
+      !valid?<p role="alert">{t("Check the whole-number balance and output limit.","تحقق من الرصيد الصحيح وحد النتائج.")}</p>:result?<>
+        <small>{t("Estimated spend","الاستهلاك التقديري")} · <bdi>{fmt(result.each)} × {fmt(count)}</bdi></small>
+        <h3>{fmt(result.credits)} <span>{t("credits","رصيد")}</span></h3>
+        <progress value={Math.min(result.credits,budget)} max={budget||1} aria-label={t("Budget used","الرصيد المستخدم")}/>
+        <strong className={left<0?"pg-gap":""}>{left<0?t(`Short by ${fmt(-left)} credits`,`ينقصك ${fmt(-left)} رصيد`):t(`${fmt(left)} credits left`,`المتبقي ${fmt(left)} رصيد`)}</strong>
+        {!trial && <p>{t(`Up to ${fmt(Math.floor(budget/result.each))} outputs on this balance`,`حتى ${fmt(Math.floor(budget/result.each))} نتيجة بهذا الرصيد`)}{plan && t(` · ${plan.dailyJobs} jobs/day`,` · ${plan.dailyJobs} طلب يوميًا`)}</p>}
+      </>:<p>{t("Calculating…","جارٍ الحساب…")}</p>}
+      <Link className="pg-link" href={href(locale,"models")}>{t("Smart model selector","اختيار النموذج الذكي")} <ArrowUpRight size={15}/></Link>
+    </div>
+  </section>;
+}

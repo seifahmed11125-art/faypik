@@ -1,3 +1,4 @@
+import { plan as cataloguePlan } from "../pricing";
 import { credit, entitlement } from "./entitlements";
 import { database } from "./db";
 import { Problem } from "./config";
@@ -28,7 +29,7 @@ export async function claimWelcome(scope: Scope) {
     if (key!==owner.mailbox_key) return false;
     const plan=await entitlement(scope.workspaceId,"live",tx);
     const amount=plan.monthly_free_credits;
-    if (plan.paused || plan.id!=="free" || amount<=0 || amount>gate.promo_user_cap) return false;
+    if (plan.paused || plan.id!=="free" || amount!==cataloguePlan("free").welcomeCredits || amount<=0 || amount>gate.promo_user_cap) return false;
     const [{total}]=await tx`select coalesce(sum(credits),0)::text as total from private.promo_claims`;
     if (BigInt(total)+BigInt(amount)>BigInt(gate.promo_global_cap)) return false;
     const [claim]=await tx`

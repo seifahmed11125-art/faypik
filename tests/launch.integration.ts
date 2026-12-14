@@ -108,7 +108,7 @@ export async function securityTests(root:Client,port:number) {
     await assert.rejects(requireAssurance(assurance("aal1"),b.userId),{code:"mfa_required"});
     await requireAssurance(assurance("aal2"),b.userId);
     await assert.rejects(claimWelcome(b),denied);
-    await root.query("update private.launch_gates set promo_user_cap=100,promo_global_cap=200");
+    await root.query("update private.launch_gates set promo_user_cap=40,promo_global_cap=80");
     await assert.rejects(claimWelcome(b),denied);
     await approve(a,"one");
     await approve(b,"two");
@@ -122,8 +122,8 @@ export async function securityTests(root:Client,port:number) {
     await assert.rejects(claimWelcome(b),{code:"rate_limited"});
     const claims=await Promise.allSettled(Array.from({length:5},()=>claimWelcome(a)));
     assert.equal(claims.filter(r=>r.status==="fulfilled").length,1,JSON.stringify(claims.map(r=>r.status==="rejected"?r.reason.message:"ok")));
-    assert.equal((await balance(a,"live")).available,100);
-    await assert.rejects(checkFunding(db,a.workspaceId,100,1),{code:"insufficient_credits"});
+    assert.equal((await balance(a,"live")).available,40);
+    await assert.rejects(checkFunding(db,a.workspaceId,40,1),{code:"insufficient_credits"});
     assert.equal((await db`select count(*)::int as n from private.generation_ledger where workspace_id=${a.workspaceId} and entry_type='grant'`)[0].n,1);
     await root.query("delete from auth.users where id=$1",[a.userId]);
     const alias=await owner("ab@gmail.com"), changed=await owner("new@example.org");
@@ -133,25 +133,25 @@ export async function securityTests(root:Client,port:number) {
     await assert.rejects(claimWelcome(changed),denied);
     const c=await owner("third@example.org"),d=await owner("fourth@example.org");
     await approve(c,"three"); await approve(d,"four");
-    await root.query("update private.launch_gates set promo_user_cap=99");
+    await root.query("update private.launch_gates set promo_user_cap=39");
     await assert.rejects(claimWelcome(c),denied);
-    await root.query("update private.launch_gates set promo_user_cap=100");
+    await root.query("update private.launch_gates set promo_user_cap=40");
     const race=await Promise.allSettled([claimWelcome(c),claimWelcome(d)]);
     assert.equal(race.filter(r=>r.status==="fulfilled").length,1);
-    assert.equal((await db`select sum(credits)::integer as n from private.promo_claims`)[0].n,200);
+    assert.equal((await db`select sum(credits)::integer as n from private.promo_claims`)[0].n,80);
     console.log("PASS admin MFA, verification and review gates, concurrent grants, account recreation, alias and subject replay, caps, runtime isolation");
 
     const project=await createProject(b,"local");
     const draft={projectId:project.id,modelId:"flux-schnell",ratio:"1:1",prompt:"fixture"};
     Object.assign(process.env,{FAYPIK_LIVE_APPROVED:"true",FAYPIK_LIVE_USER_IDS:b.userId,
       FAYPIK_GENERATION_MODE:"live",FAL_KEY:"not-a-real-key",FAYPIK_GENERATION_KILL_SWITCH:"true",
-      FAYPIK_PROVIDER_DISPATCH_PAUSED:"false",FAYPIK_LIVE_DAILY_MAX_MICROUSD:"100",
-      FAYPIK_LIVE_MONTHLY_MAX_MICROUSD:"100",FAYPIK_LIVE_USER_DAILY_MAX_MICROUSD:"100"});
+      FAYPIK_PROVIDER_DISPATCH_PAUSED:"false",FAYPIK_LIVE_DAILY_MAX_MICROUSD:"3000",
+      FAYPIK_LIVE_MONTHLY_MAX_MICROUSD:"3000",FAYPIK_LIVE_USER_DAILY_MAX_MICROUSD:"3000"});
     assert.equal(mode(),null);
     process.env.FAYPIK_GENERATION_KILL_SWITCH="false";
     await assert.rejects(quote(b,"live",draft),{code:"generation_disabled"});
     await root.query("update private.launch_gates set inference_open=true");
-    await db`insert into private.generation_prices(model_id,credits,maximum_microusd,enabled) values ('flux-schnell',5,100,true)`;
+    await db`insert into private.generation_prices(model_id,credits,maximum_microusd,enabled) values ('flux-schnell',5,3000,true)`;
     await assert.rejects(quote({...b,workspaceId:c.workspaceId},"live",draft),{code:"generation_disabled"});
     const offer=await quote(b,"live",draft);
     await db`update private.generation_accounts set available=10 where workspace_id=${b.workspaceId}`;
@@ -169,12 +169,12 @@ export async function securityTests(root:Client,port:number) {
       values(${b.workspaceId},'live','grant',10,0,'paymob:123')`;
     delete process.env.FAYPIK_LIVE_USER_MONTHLY_MAX_MICROUSD;
     await assert.rejects(submit(b,"live",payload),{code:"pricing_unavailable"});
-    process.env.FAYPIK_LIVE_USER_MONTHLY_MAX_MICROUSD="100";
+    process.env.FAYPIK_LIVE_USER_MONTHLY_MAX_MICROUSD="3000";
     for(const key of ["DAILY","MONTHLY","USER_DAILY","USER_MONTHLY"]) {
       const name="FAYPIK_LIVE_"+key+"_MAX_MICROUSD";
-      process.env[name]="99";
+      process.env[name]="2999";
       await assert.rejects(submit(b,"live",payload),{code:"provider_budget_reached"});
-      process.env[name]="100";
+      process.env[name]="3000";
     }
     const job=await submit(b,"live",payload);
     const next=await quote(b,"live",draft);

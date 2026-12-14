@@ -1,5 +1,13 @@
 # Filuma — HANDOVER
 
+## Financial review · 14 December 2026
+
+[Scenario results and endpoint evidence](docs/financial-scenarios.md) supersede older pricing and welcome proposals. Paid plans and payment settings are unchanged. The public calculator uses read-only server estimates. Dynamic settings cannot authorize generation. The existing Wan 81-frame estimate is 87 credits. Live revisions must cover the server cost floor and meet the existing ceiling. Unbounded compute stays blocked.
+
+One 40-credit proposal replaces earlier trial amounts. The local SQL updates the free allowance only. No recurring entitlement, historical regrant or receipt reset. Eligibility and independent review remain mandatory. Trial limits are simulated only. Keep redemption disabled pending atomic usage reservations, verified frame billing and the $0.10 cap. Keep all P0 launch blocks below, including migration review. No external migration or paid activity.
+
+Passed pricing and security suites, local migration fixtures, scenario simulation, lint, typecheck, production build and 10 targeted Playwright cases. Two calculator checks initially failed because the preview origin differed. The same build passed with FAYPIK_APP_ORIGIN matching http://127.0.0.1:3100. Do not relax origin checks.
+
 ## P0 · Authentication, anti-fraud and inference controls · 14 December 2026
 
 **Release blocked.** Keep signup, live generation, payments, SMS, OAuth and referrals closed. No remote migration or provider configuration was performed. Development spend $0. The $50 validation ceiling is not spending authority. All prior instructions suggesting automatic welcome credits or open signup are superseded.

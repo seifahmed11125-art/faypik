@@ -18,6 +18,7 @@
     "test:billing": "tsx tests/billing.integration.ts",
     "test:security": "tsx scripts/test-migrations.ts --security",
     "test:migrations": "tsx scripts/test-migrations.ts",
+    "test:pricing": "tsx tests/pricing.integration.ts",
     "pricing:scenarios": "tsx scripts/pricing-scenarios.ts",
     "test:provider": "tsx scripts/test-provider-contract.ts"
   },

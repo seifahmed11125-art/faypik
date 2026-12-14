@@ -12,6 +12,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { brandPrompt, isBrandKitReady } from "../lib/brand-kit";
 import { advancedCapabilities, isModel, models, needsPrompt, referenceLimit, type ModelId } from "../lib/generation";
 import type { Draft } from "../lib/local-store";
+import { microsPerCredit, wan480MicrosPerSecond } from "../lib/economics";
 import { modelCredits } from "../lib/pricing";
 import { href, pick, type Locale } from "../lib/routes";
 import { useBrandKit } from "./brand-store";
@@ -55,7 +56,8 @@ export function CreativeStudio({ locale, kind, initial, requestedModel, onEdit, 
   const { model, prompt, ratio, seconds, reference, seed, negative, count } = settings;
   const engine = models[model];
   const caps = advancedCapabilities[model];
-  const cost = modelCredits[model] * count;
+  const unit = video && seconds === "10" ? Math.ceil(10 * wan480MicrosPerSecond / microsPerCredit) : modelCredits[model];
+  const cost = unit * count;
   const { kit } = useBrandKit();
   const localFile = useRef<File | null>(null);
   const [fileUrl, setFileUrl] = useState("");
@@ -191,7 +193,7 @@ export function CreativeStudio({ locale, kind, initial, requestedModel, onEdit, 
           {["5","10"].map(s => <option key={s} value={s}>{s} {t("sec", "ث")}</option>)}</select></label>}
       </div>}
       {caps.negative && <label>{t("Negative prompt", "الوصف السلبي")}<textarea rows={2} maxLength={500} dir="auto" value={negative} onChange={e => edit({negative:e.target.value})} /></label>}
-      <div className="creative-row creative-total"><small>{t("Estimated cost", "التكلفة التقديرية")} · {count} × {modelCredits[model]}</small>
+      <div className="creative-row creative-total"><small>{t("Estimated cost", "التكلفة التقديرية")} · {count} × {unit}</small>
         <strong aria-live="polite">{cost} {t("credits", "رصيد")}</strong></div>
       <div className="creative-actions">
         <button className="button primary" type="submit" value="demo"><Sparkles />{t("Local demo", "عرض محلي")}</button>

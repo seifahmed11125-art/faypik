@@ -7,13 +7,18 @@ test("pricing calculator uses plan balances and fixed cloud presets",async({page
   const panel=page.locator("#calculator");
   await panel.getByLabel("Cloud model").selectOption("wan-22");
   await panel.getByLabel("Total outputs").fill("3");
-  await expect(panel).toContainText("Short by 50 credits");
+  await expect(panel.getByRole("alert")).toBeVisible();
+  await panel.getByLabel("Total outputs").fill("1");
+  await expect(panel).toContainText("5 credits left");
   await panel.getByLabel("Credit source").selectOption("lite");
-  await expect(panel).toContainText("750 credits left");
-  await expect(panel).toContainText("18 outputs");
+  await panel.getByLabel("Cloud model").selectOption("wan-preset");
+  await panel.getByLabel("Total outputs").fill("3");
+  await expect(panel).toContainText("639 credits left");
+  await expect(panel).toContainText("10 outputs");
   await panel.getByLabel("Credit source").selectOption("custom");
   await panel.getByLabel("Available credits").fill("75");
   await panel.getByLabel("Cloud model").selectOption("flux-edit");
+  await panel.getByLabel("Total outputs").fill("3");
   await expect(panel).toContainText("0 credits left");
   await panel.getByLabel("Total outputs").fill("1.5");
   await expect(panel.getByRole("alert")).toBeVisible();
@@ -32,4 +37,22 @@ test("selector respects references, batch costs and free alternatives",async({pa
   await expect(panel.getByRole("link",{name:"Use this model"})).toHaveAttribute("href",/count=3/);
   await panel.getByLabel("What are you making?").selectOption("resize");
   await expect(panel.getByRole("link",{name:"Open free tool"})).toHaveAttribute("href",/image-tools/);
+});
+
+test("pricing simulation updates resolution, reference and audio charges",async({page})=>{
+  await page.goto("/en/pricing");
+  const panel=page.locator("#calculator");
+  await panel.getByLabel("Cloud model").selectOption("seedream");
+  await panel.getByLabel("Reference images").selectOption("2");
+  await panel.getByLabel("Total outputs").fill("4");
+  await expect(panel.locator("h3")).toContainText("96 credits");
+  await panel.getByLabel("Cloud model").selectOption("veo-fast");
+  await panel.getByLabel("Resolution").selectOption("1080p");
+  await panel.getByLabel("Audio").selectOption("1");
+  await panel.getByLabel("Seconds").selectOption("8");
+  await expect(panel.locator("h3")).toContainText("516 credits");
+  await expect(panel.getByLabel("Seconds").locator("option")).toHaveCount(3);
+  await panel.getByLabel("Credit source").selectOption("free");
+  await expect(panel.getByLabel("Cloud model").locator("option")).toHaveCount(3);
+  await expect(panel.getByText("Two-second reveal")).toBeVisible();
 });

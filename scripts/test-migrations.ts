@@ -89,7 +89,7 @@ async function main() {
 
     const files = (await readdir(migrationsDir)).filter((name) => name.endsWith(".sql")).sort();
     console.log("migrations:", files.join(", "));
-    assert(files.length === 10, "expected ten migrations");
+    assert(files.length === 11, "expected eleven migrations");
     const planMigration = files[5];
 
     // ---- Path 1: fresh database -------------------------------------------------
@@ -100,7 +100,7 @@ async function main() {
     const planIds = await client.query<{ id: string }>("select id from private.commercial_plans order by id");
     assert(planIds.rows.map((row) => row.id).join(",") === "creator,free,lite,starter,studio", "fresh database has the five published plans");
     const freeGrant = await scalar(client, "select monthly_free_credits::text as value from private.commercial_plans where id = 'free'");
-    assert(freeGrant === "100", `free plan grants 100 welcome credits (got ${String(freeGrant)})`);
+    assert(freeGrant === "40", `free plan proposes 40 welcome credits (got ${String(freeGrant)})`);
     const buckets = await scalar(client, "select count(*)::text as value from storage.buckets where id in ('workspace-assets','generation-outputs') and public is false");
     assert(buckets === "2", "two private buckets");
     const rls = await scalar(client, "select count(*)::text as value from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname in ('public','private') and c.relkind = 'r' and c.relrowsecurity");
@@ -149,13 +149,13 @@ async function main() {
 
     await client.query("insert into private.generation_accounts (workspace_id, mode, available) values ($1,'live',0) on conflict do nothing", [brandId]);
     const grant = "welcome:" + brandId;
-    await client.query("insert into private.generation_ledger (workspace_id, mode, entry_type, delta_available, delta_reserved, grant_reference) values ($1,'live','grant',100,0,$2)", [brandId, grant]);
+    await client.query("insert into private.generation_ledger (workspace_id, mode, entry_type, delta_available, delta_reserved, grant_reference) values ($1,'live','grant',40,0,$2)", [brandId, grant]);
     let duplicate = false;
     try {
-      await client.query("insert into private.generation_ledger (workspace_id, mode, entry_type, delta_available, delta_reserved, grant_reference) values ($1,'live','grant',100,0,$2)", [brandId, grant]);
+      await client.query("insert into private.generation_ledger (workspace_id, mode, entry_type, delta_available, delta_reserved, grant_reference) values ($1,'live','grant',40,0,$2)", [brandId, grant]);
     } catch { duplicate = true; }
     assert(duplicate, "a duplicate welcome grant is rejected");
-    const ignored = await client.query("insert into private.generation_ledger (workspace_id, mode, entry_type, delta_available, delta_reserved, grant_reference) values ($1,'live','grant',100,0,$2) on conflict do nothing", [brandId, grant]);
+    const ignored = await client.query("insert into private.generation_ledger (workspace_id, mode, entry_type, delta_available, delta_reserved, grant_reference) values ($1,'live','grant',40,0,$2) on conflict do nothing", [brandId, grant]);
     assert(ignored.rowCount === 0, "on conflict do nothing keeps the welcome grant idempotent");
 
     // ---- Advanced settings are persisted on the priced quote ---------------------

@@ -107,7 +107,7 @@ async function run() {
   await assert.rejects(() => approvedPrice("birefnet", "live"), { code: "pricing_unavailable" });
   await db`insert into private.generation_prices(model_id,credits,maximum_microusd,enabled)
     values ('birefnet',3,15000,true)`;
-  assert.equal((await approvedPrice("birefnet", "live")).maximum, 15000);
+  await assert.rejects(() => approvedPrice("birefnet", "live"), { code: "pricing_unavailable" });
   await db`insert into private.generation_prices(model_id,credits,maximum_microusd,enabled)
     values ('birefnet',3,15000,false)`;
   await assert.rejects(() => approvedPrice("birefnet", "live"), { code: "provider_paused" });

@@ -125,7 +125,7 @@ test("landing demo opens the matching Image and Video Studio previews", async ({
   await expect(page.getByRole("heading", { name: "Your canvas is ready" })).toBeVisible();
   await page.goto("/en");
   await page.getByRole("button", { name: /Wan 2.2/ }).click();
-  await expect(page.locator(".wb-quote-bar")).toContainText("50 credits");
+  await expect(page.locator(".wb-quote-bar")).toContainText("87 credits");
   await launch.click();
   await expect(page.getByRole("heading", { name: "Your shot starts here" })).toBeVisible();
 });

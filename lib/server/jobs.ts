@@ -1,3 +1,4 @@
+import { fixedRequest } from "./rate-card";
 import { advancedCapabilities, isModel, models, needsPrompt, referenceLimit, type JobSummary, type Mode, type ModelId, type ProjectSummary, type QuoteSummary } from "../generation";
 import { checkBudget, checkFunding, liveEligibility } from "./financial-guard";
 import { commercialGeneration, Problem } from "./config";
@@ -53,6 +54,7 @@ export async function jobList(scope: Scope, mode: Mode) {
 }
 
 export async function quote(scope: Scope, mode: Mode, body: Record<string, unknown>) {
+  fixedRequest(body);
   const { modelId, ratio } = body;
   if (!isModel(modelId) || typeof ratio !== "string" || !(models[modelId].ratios as readonly string[]).includes(ratio)) {
     throw new Problem(400, "invalid_request");

@@ -196,7 +196,7 @@ function GenerationPanel({ children, locale, initialModel, invalidConfirmation, 
   }
 
   async function queueVariations() {
-    if (!variation) return;
+    if (!variation || !offer) return;
     await action(async () => {
       const base = variation.seed ?? Math.floor(Math.random() * 1000000);
       for (let index = 1; index <= 3; index += 1) {
@@ -206,6 +206,7 @@ function GenerationPanel({ children, locale, initialModel, invalidConfirmation, 
           referenceConsent: Boolean(variation.referenceId),
           seed: advancedCapabilities[variation.modelId].seed ? base + index : undefined,
         });
+        if (next.credits!==offer.credits) throw new Error("quote_expired");
         await api("/api/generation", { action: "submit", quoteId: next.id, idempotencyKey: crypto.randomUUID() });
       }
       setVariation(undefined);
@@ -293,7 +294,7 @@ function GenerationPanel({ children, locale, initialModel, invalidConfirmation, 
                 setMessage(t("Request queued.", "تمت إضافة الطلب للطابور."));
                 await refresh();
               })}>{t("Confirm and queue", "أكّد وأرسل للطابور")}</button>
-              {variation && advancedCapabilities[variation.modelId].seed && <button className="button secondary" type="button" disabled={pending || summary.credits.available < offer.credits * 3} onClick={() => void queueVariations()}>{t("Queue 3 variations", "أضف ٣ تنويعات")}</button>}
+              {variation && advancedCapabilities[variation.modelId].seed && <button className="button secondary" type="button" disabled={pending || summary.credits.available < offer.credits * 3} onClick={() => void queueVariations()}>{t("Queue 3 variations", "أضف ٣ تنويعات")} · {offer.credits*3} {t("credits","رصيد")}</button>}
             </> : <p>{t("Review a quote before reserving credits.", "راجع عرض التكلفة قبل حجز الرصيد.")}</p>}
           </section>
         </section>}

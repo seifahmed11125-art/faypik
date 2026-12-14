@@ -1,3 +1,4 @@
+import { validateRevision } from "./rate-card";
 import { models, type Mode, type ModelId } from "../generation";
 import { integerSetting, Problem } from "./config";
 import { database } from "./db";
@@ -23,6 +24,7 @@ export async function approvedPrice(id: ModelId, mode: Mode, reader?: Reader) {
     if (!current.enabled) throw new Problem(503, "provider_paused");
     const age = Date.now() - current.verifiedAt.getTime();
     if (age < 0 || age > ageLimit) throw new Problem(503, "pricing_unavailable");
+    validateRevision(id,current.maximum,current.credits);
     return { credits: current.credits, maximum: current.maximum, version: current.id };
   }
 
@@ -34,6 +36,7 @@ export async function approvedPrice(id: ModelId, mode: Mode, reader?: Reader) {
   const prefix = id === "flux-schnell" ? "FAYPIK_FLUX" : "FAYPIK_WAN";
   const maximum = integerSetting(prefix + "_MAX_MICROUSD");
   const credits = integerSetting(prefix + "_CREDITS");
+  validateRevision(id,maximum,credits);
   return { credits, maximum, version: `${new Date(asOf).toISOString()}/${id}/${maximum}/${credits}` };
 }
 

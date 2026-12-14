@@ -63,7 +63,7 @@ test("selector calculates the selected model budget and links to the video draft
   await page.goto("/en/models");
   const selector = page.getByRole("region", { name: "Smart model selector" });
   await selector.getByLabel("What are you making?").selectOption("motion");
-  await selector.getByLabel("Credits to plan with").fill("125");
+  await selector.getByLabel("Credits to plan with").fill("180");
   await expect(selector.getByText(/2 runs within budget/)).toBeVisible();
   await selector.getByLabel("Ratio").selectOption("9:16");
   await selector.getByRole("link", { name: "Use this model" }).click();
