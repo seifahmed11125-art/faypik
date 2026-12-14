@@ -8,7 +8,7 @@ import { CreativeStudio } from "./creative-studio";
 import { useProjects, type Draft } from "../lib/local-store";
 import { Generation } from "./generation";
 import { changeWorkspace, useCloudWorkspace } from "./cloud-workspace";
-import { PageHeading } from "./shell";
+import { Image as Photo, Video } from "lucide-react";
 
 export { Models } from "./model-hub";
 
@@ -27,8 +27,7 @@ export function Studio({ locale, kind }: { locale: Locale; kind: Kind }) {
     || (query.get("view") !== "generate" && Boolean(requestedModel && requestedModel !== defaultLabel));
   const params = Object.fromEntries(query);
   return <>
-    <div className="creative-heading"><PageHeading title={kind === "Video" ? t("Video Studio", "استوديو الفيديو") : t("Image Studio", "استوديو الصور")}
-      description={t("Compose a scene and save it to a project.", "صمّم مشهدك واحفظه في مشروع.")} />
+    <div className="creative-heading"><h1>{kind === "Video" ? <Video/> : <Photo/>}{kind === "Video" ? t("Video Studio", "استوديو الفيديو") : t("Image Studio", "استوديو الصور")}</h1>
     <div className="card-actions">
       <Link className={`button ${draftView ? "secondary" : "primary"}`} href={href(locale, route, {
         ...(projectId ? { project: projectId } : {}), view: "generate",
@@ -110,7 +109,7 @@ function StudioForm({ locale, kind, initial, initialProject, requestedModel, mis
         onReview={draft => { setSummary(draft); setFeedback(""); }}>
         {summary && <section className="creative-review">
             <h2>{t("Draft review", "مراجعة المسودة")}</h2>
-            <p>{[summary.model, summary.ratio, summary.seconds && `${summary.seconds} ${t("sec", "ث")}`, summary.reference].filter(Boolean).join(" · ")}</p>
+            <p>{[summary.model, summary.ratio, summary.resolution, summary.seconds && `${summary.seconds} ${t("sec", "ث")}`, summary.reference].filter(Boolean).join(" · ")}</p>
             <p className="prompt-output" dir="auto">{summary.prompt}</p>
             {!preview && summary.prompt.length <= 1800 && <button className="button secondary" type="button"
               onClick={() => setGenerationDraft({ prompt: summary.prompt, ratio: summary.ratio, projectId })}>

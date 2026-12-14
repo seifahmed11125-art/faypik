@@ -22,8 +22,8 @@ export const icons = {
 
 const railKey = "filuma-compact-nav";
 let fallback: boolean | undefined;
-function compactMode() {
-  try { return fallback ?? (localStorage.getItem(railKey) === "1"); }
+function compactMode(defaultCompact = false) {
+  try { return fallback ?? ((localStorage.getItem(railKey) ?? (defaultCompact ? "1" : "0")) === "1"); }
   catch { return fallback ?? false; }
 }
 function subscribeRail(update: () => void) {
@@ -34,8 +34,7 @@ function subscribeRail(update: () => void) {
     window.removeEventListener("storage", update);
   };
 }
-function toggleRail() {
-  const compact = !compactMode();
+function toggleRail(compact:boolean) {
   try { localStorage.setItem(railKey, compact ? "1" : "0"); fallback = undefined; }
   catch { fallback = compact; }
   window.dispatchEvent(new Event("filuma:nav"));
@@ -46,7 +45,8 @@ export function Shell({ locale, route, children }: { locale: Locale; route: Rout
   const t = (en: string, ar: string) => pick(locale, en, ar);
   const otherLocale = locale === "en" ? "ar" : "en";
 
-  const compact = useSyncExternalStore(subscribeRail, compactMode, () => false);
+  const studio = route === "image" || route === "video";
+  const compact = useSyncExternalStore(subscribeRail, () => compactMode(studio), () => studio);
   const control = compact ? t("Expand sidebar", "توسيع الشريط الجانبي") : t("Collapse sidebar", "طي الشريط الجانبي");
   function positionLabel(link: HTMLAnchorElement) {
     if (!compact) return;
@@ -99,7 +99,7 @@ export function Shell({ locale, route, children }: { locale: Locale; route: Rout
         <header className="topbar">
           <button className="icon-button mobile-menu" type="button" aria-label={t("Open menu", "فتح القائمة")} onClick={() => drawer.current?.showModal()}><Menu size={20} /></button>
           <button className="icon-button rail-toggle" type="button" aria-expanded={!compact}
-            aria-controls="workspace-nav" aria-label={control} title={control} onClick={toggleRail}>
+            aria-controls="workspace-nav" aria-label={control} title={control} onClick={() => toggleRail(!compact)}>
             {compact ? <PanelLeftOpen className="directional" size={18}/> : <PanelLeftClose className="directional" size={18}/>}
           </button>
           <div className="crumb"><Aperture size={16} /><span>{t("Workspace", "مساحة العمل")}</span><ChevronRight size={13} className="directional" /><strong>{label(locale, route)}</strong></div>

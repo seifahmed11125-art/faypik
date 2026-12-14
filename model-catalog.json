@@ -526,5 +526,137 @@
     "catalogStatus": "Documented \u2022 not connected",
     "checkedAt": "2026-12-14",
     "enabled": false
+  },
+  {
+    "name": "ImagineArt 2.0",
+    "developer": "ImagineArt",
+    "kind": "Image",
+    "useCase": "Photoreal compositions",
+    "editorialTier": "Research",
+    "documentation": "https://www.imagine.art/models/imagineart/imagineart-2-0",
+    "catalogStatus": "Planned · benchmark listing only",
+    "checkedAt": "2026-12-14",
+    "enabled": false
+  },
+  {
+    "name": "ImagineArt 1.5 Pro",
+    "developer": "ImagineArt",
+    "kind": "Image",
+    "useCase": "Print concepts",
+    "editorialTier": "Research",
+    "documentation": "https://www.imagine.art/models/imagineart/imagineart-1-5-pro",
+    "catalogStatus": "Planned · benchmark listing only",
+    "checkedAt": "2026-12-14",
+    "enabled": false
+  },
+  {
+    "name": "Ideogram 4.6 Dev",
+    "developer": "Ideogram",
+    "kind": "Image",
+    "useCase": "Typography and layouts",
+    "editorialTier": "Research",
+    "documentation": "https://www.imagine.art/models/ideogram-4-6-dev",
+    "catalogStatus": "Planned · benchmark listing only",
+    "checkedAt": "2026-12-14",
+    "enabled": false
+  },
+  {
+    "name": "Qwen Image Edit 2.1",
+    "developer": "Alibaba",
+    "kind": "Image",
+    "useCase": "Product and lettering edits",
+    "editorialTier": "Research",
+    "documentation": "https://www.imagine.art/models/alibaba/qwen-image-edit-2-1",
+    "catalogStatus": "Planned · benchmark listing only",
+    "checkedAt": "2026-12-14",
+    "enabled": false
+  },
+  {
+    "name": "GPT Image 1.5",
+    "developer": "OpenAI",
+    "kind": "Image",
+    "useCase": "Identity-preserving edits",
+    "editorialTier": "Research",
+    "documentation": "https://www.imagine.art/models/openai/gpt-image-1-5",
+    "catalogStatus": "Planned · benchmark listing only",
+    "checkedAt": "2026-12-14",
+    "enabled": false
+  },
+  {
+    "name": "FLUX Kontext",
+    "developer": "Black Forest Labs",
+    "kind": "Image",
+    "useCase": "Targeted image edits",
+    "editorialTier": "Research",
+    "documentation": "https://www.imagine.art/models/bfl/flux-kontext",
+    "catalogStatus": "Planned · benchmark listing only",
+    "checkedAt": "2026-12-14",
+    "enabled": false
+  },
+  {
+    "name": "FLUX 2 Max",
+    "developer": "Black Forest Labs",
+    "kind": "Image",
+    "useCase": "Detailed imagery",
+    "editorialTier": "Research",
+    "documentation": "https://www.imagine.art/models/bfl/flux-2-max",
+    "catalogStatus": "Planned · benchmark listing only",
+    "checkedAt": "2026-12-14",
+    "enabled": false
+  },
+  {
+    "name": "FLUX 3.1",
+    "developer": "Black Forest Labs",
+    "kind": "Image",
+    "useCase": "Editorial images",
+    "editorialTier": "Research",
+    "documentation": "https://www.imagine.art/models/flux-3-1",
+    "catalogStatus": "Planned · benchmark listing only",
+    "checkedAt": "2026-12-14",
+    "enabled": false
+  },
+  {
+    "name": "FLUX 3.1 Video",
+    "developer": "Black Forest Labs",
+    "kind": "Video",
+    "useCase": "Reference-led motion",
+    "editorialTier": "Research",
+    "documentation": "https://www.imagine.art/models/flux-3-1-video",
+    "catalogStatus": "Planned · benchmark listing only",
+    "checkedAt": "2026-12-14",
+    "enabled": false
+  },
+  {
+    "name": "ImagineArt Frame 1.0",
+    "developer": "ImagineArt",
+    "kind": "Video",
+    "useCase": "Avatar lip sync",
+    "editorialTier": "Research",
+    "documentation": "https://www.imagine.art/models/frame-1-0",
+    "catalogStatus": "Planned · benchmark listing only",
+    "checkedAt": "2026-12-14",
+    "enabled": false
+  },
+  {
+    "name": "Runway Gen-4.5",
+    "developer": "Runway",
+    "kind": "Video",
+    "useCase": "Cinematic motion",
+    "editorialTier": "Research",
+    "documentation": "https://www.imagine.art/models/runway/runway-gen-4-5",
+    "catalogStatus": "Planned · benchmark listing only",
+    "checkedAt": "2026-12-14",
+    "enabled": false
+  },
+  {
+    "name": "Magi 2",
+    "developer": "Sand AI",
+    "kind": "Video",
+    "useCase": "Video with sound",
+    "editorialTier": "Research",
+    "documentation": "https://www.imagine.art/models/magi-2",
+    "catalogStatus": "Planned · benchmark listing only",
+    "checkedAt": "2026-12-14",
+    "enabled": false
   }
 ]

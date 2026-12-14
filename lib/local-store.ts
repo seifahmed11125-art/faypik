@@ -55,6 +55,7 @@ export type Draft = {
   prompt: string;
   ratio: string;
   seconds?: string;
+  resolution?: string;
   reference?: string;
   seed?: string;
   negative?: string;
@@ -69,6 +70,7 @@ export function isDraft(value: unknown): value is Draft {
   return typeof item.id === "string" && (item.kind === "Image" || item.kind === "Video")
     && typeof item.model === "string" && typeof item.prompt === "string" && typeof item.ratio === "string"
     && (item.seconds === undefined || typeof item.seconds === "string")
+    && (item.resolution === undefined || ["480p","580p","720p"].includes(item.resolution))
     && (item.seed === undefined || typeof item.seed === "string")
     && (item.negative === undefined || typeof item.negative === "string")
     && (item.count === undefined || item.count === 1 || item.count === 3)

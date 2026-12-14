@@ -1,5 +1,15 @@
 # Filuma — HANDOVER
 
+## Studio UX · Milestone 1 · 14 December 2026
+
+Image and Video Studio share the existing draft composer, private Cloudflare panel and generation gates. Compact navigation defaults to Studio only and respects saved preferences. Search matches model, provider and capabilities in English or Arabic. Starters reuse the project’s artwork. History and reference blobs are session-only. The user-triggered pan is a local still preview.
+
+Wan’s 5s 480p estimate retains the 81-frame preset. Other [Wan draft estimates](https://fal.ai/models/fal-ai/wan/v2.2-a14b/text-to-video/api) use the existing server simulator. Resolution persists in browser drafts. Advanced draft settings are not sent as custom provider parameters. The model browser limits comparison controls to rate-card choices, including quality and audio where supported. Planned settings cannot be submitted for inference.
+
+The [benchmark directory](https://www.imagine.art/models) supplied 12 new disabled research entries. Its listings do not verify provider contracts or commercial rights. Keep paid model availability and generation quality consistent across plans. No Unlimited entitlement without financial approval. Existing plan prices, allocations, USD conversion, 40-credit promotion and P0 protections remain unchanged.
+
+Passed lint, typecheck, one production build and 14 targeted Playwright tests (two discovery tests on the dev preview and twelve production regression cases). Desktop and mobile PNGs are stored locally in backups/studio-ux-review. No live generation or external deployment.
+
 ## Private Cloudflare Image Studio · 14 December 2026
 
 **Disabled by default. No new live test is authorized.** The earlier private CLI test used the one-time quota exception and returned one 1024 × 1024 JPEG in 2.136 s with 172.8 reported neurons. Keep the local attempt lock. Neither that sample nor the published rate calculation establishes maximum consumption. The remaining account quota is unknown. No customer or promotional inference, signup, checkout, deployment or external migration was enabled.
