@@ -92,4 +92,17 @@ begin
 end;
 $policy$;
 
+grant select on private.workers_ai_permits, private.workers_ai_runs to faypik_runtime;
+grant insert (permit_id, account_hash, workspace_id, reserved),
+  update (state, finished_at, neurons, asset_id) on private.workers_ai_runs to faypik_runtime;
+drop policy if exists operator_run_insert on private.workers_ai_runs;
+create policy operator_run_insert on private.workers_ai_runs for insert to faypik_runtime with check (state='running');
+drop policy if exists operator_run_update on private.workers_ai_runs;
+create policy operator_run_update on private.workers_ai_runs for update to faypik_runtime
+  using (state='running') with check (state in ('saved','review'));
+drop policy if exists operator_run_read on private.workers_ai_runs;
+create policy operator_run_read on private.workers_ai_runs for select to faypik_runtime using (true);
+drop policy if exists operator_permit_read on private.workers_ai_permits;
+create policy operator_permit_read on private.workers_ai_permits for select to faypik_runtime using (true);
+
 commit;

@@ -16,6 +16,7 @@ import { microsPerCredit, wan480MicrosPerSecond } from "../lib/economics";
 import { modelCredits } from "../lib/pricing";
 import { href, pick, type Locale } from "../lib/routes";
 import { useBrandKit } from "./brand-store";
+import { WorkersPanel } from "./workers-panel";
 import "./creative-studio.css";
 
 const directions = [
@@ -202,6 +203,8 @@ export function CreativeStudio({ locale, kind, initial, requestedModel, onEdit, 
       <small>{t("Sample stills only. No AI generation or credit use.", "صور توضيحية فقط. لا توليد أو خصم رصيد.")}</small>
     </form>
     <div className="creative-work">
+      {!video && model==="flux-schnell" && <WorkersPanel locale={locale} prompt={prompt}
+        compatible={ratio==="1:1" && count===1 && !seed && !negative && !reference && !fileUrl}/>}
       <section className="creative-board">
         <div className="creative-row">
           <h2>{video ? <Clapperboard /> : <Scan />}{video ? t("Your shot starts here", "مشهدك يبدأ هنا") : t("Your canvas is ready", "الكانفس جاهزة")}</h2>

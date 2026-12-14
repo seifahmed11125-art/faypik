@@ -89,7 +89,7 @@ async function main() {
 
     const files = (await readdir(migrationsDir)).filter((name) => name.endsWith(".sql")).sort();
     console.log("migrations:", files.join(", "));
-    assert(files.length === 11, "expected eleven migrations");
+    assert(files.length === 12, "expected twelve migrations");
     const planMigration = files[5];
 
     // ---- Path 1: fresh database -------------------------------------------------
@@ -104,7 +104,7 @@ async function main() {
     const buckets = await scalar(client, "select count(*)::text as value from storage.buckets where id in ('workspace-assets','generation-outputs') and public is false");
     assert(buckets === "2", "two private buckets");
     const rls = await scalar(client, "select count(*)::text as value from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname in ('public','private') and c.relkind = 'r' and c.relrowsecurity");
-    assert(rls === "27", `27 RLS-enabled tables (got ${String(rls)})`);
+    assert(rls === "29", `29 RLS-enabled tables (got ${String(rls)})`);
 
     let rejected = false;
     try {

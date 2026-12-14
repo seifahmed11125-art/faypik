@@ -48,4 +48,5 @@ export async function enforceGenerationPolicy(tx: TransactionSql, workspace: str
     from private.generation_jobs where workspace_id = ${workspace} and mode = 'live'
   `;
   if (usage.daily >= p.daily_jobs || usage.active >= p.active_jobs) throw new Problem(429, "job_limit");
+  return {plan:p,daily:usage.daily};
 }

@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-// Private operator test only. No user prompts, generation queue, credit ledger or fallback.
+// Server-only, fixed FLUX preset. No paid-provider fallback.
 const model = "@cf/black-forest-labs/flux-1-schnell";
 const steps = 4;
 const prompt = "Minimal studio photograph of a small violet ceramic vase on pale stone, cyan rim light, soft shadow, no text";
@@ -21,16 +21,16 @@ export function checkUsage(observation:Observation, now:number) {
     throw new WorkersError("usage");
 }
 
-async function request(auth:Secrets,generate:boolean) {
+async function request(auth:Secrets,input?:string) {
   if (!/^[a-f0-9]{32}$/i.test(auth.account) || !/^[A-Za-z0-9_-]{32,256}$/.test(auth.token))
     throw new WorkersError("credentials");
-  const route=generate?"run/"+model:"models/search?search=flux-1-schnell";
+  const route=input?"run/"+model:"models/search?search=flux-1-schnell";
   try {
     const response=await fetch("https://api.cloudflare.com/client/v4/accounts/"+auth.account+"/ai/"+route,{
-      method:generate?"POST":"GET",redirect:"error",cache:"no-store",
+      method:input?"POST":"GET",redirect:"error",cache:"no-store",
       headers:{Authorization:"Bearer "+auth.token,"Content-Type":"application/json"},
-      body:generate?JSON.stringify({prompt,steps}):undefined,
-      signal:AbortSignal.timeout(generate?90000:15000)
+      body:input?JSON.stringify({prompt:input,steps}):undefined,
+      signal:AbortSignal.timeout(input?90000:15000)
     });
     if (response.status===401 || response.status===403) throw new WorkersError("authentication");
     const data=await response.json().catch(()=>null);
@@ -47,7 +47,7 @@ async function request(auth:Secrets,generate:boolean) {
 }
 
 export async function verifyCloudflare(auth:Secrets) {
-  const models=await request(auth,false);
+  const models=await request(auth);
   if (!Array.isArray(models) || !models.some(m=>m?.name===model)) throw new WorkersError("response");
 }
 
@@ -63,18 +63,24 @@ export async function runOnce(auth:Secrets,observation:Observation,folder:string
       {flag:"wx",mode:0o600});
   } catch { throw new WorkersError("locked"); }
   checkUsage(observation,Date.now());
+  const {bytes,neurons,elapsedMs}=await generateFlux(auth,prompt);
+  await writeFile(join(folder,"flux-schnell.jpg"),bytes,{flag:"wx",mode:0o600});
+  const result={model,steps,elapsedMs,bytes:bytes.length,neurons};
+  await writeFile(join(folder,"result.json"),JSON.stringify(result),{flag:"wx",mode:0o600});
+  return result;
+}
+
+// Only called after a committed reservation or the private CLI's exclusive lock.
+export async function generateFlux(auth:Secrets,input:string) {
+  if (!input.trim() || input.length>1800) throw new WorkersError("response");
   const started=performance.now();
-  const {image,usage}=await request(auth,true);
+  const {image,usage}=await request(auth,input);
   const elapsedMs=Math.round(performance.now()-started);
   if (typeof image!=="string" || image.length>16_000_000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(image))
     throw new WorkersError("response");
   const bytes=Buffer.from(image,"base64");
   if (bytes.length<128 || bytes.readUInt16BE(0)!==0xffd8 || bytes.readUInt16BE(bytes.length-2)!==0xffd9)
     throw new WorkersError("response");
-  await writeFile(join(folder,"flux-schnell.jpg"),bytes,{flag:"wx",mode:0o600});
-  // Only record numeric per-call evidence. Missing telemetry is not a zero balance.
-  const neurons=Number.isFinite(usage?.neurons) && usage.neurons>=0 ? usage.neurons : null;
-  const result={model,steps,elapsedMs,bytes:bytes.length,neurons};
-  await writeFile(join(folder,"result.json"),JSON.stringify(result),{flag:"wx",mode:0o600});
-  return result;
+  const neurons=Number.isFinite(usage?.neurons) && usage.neurons>0 ? usage.neurons : null;
+  return {bytes,neurons,elapsedMs};
 }

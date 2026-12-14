@@ -1,3 +1,4 @@
+import { workersTest } from "./workers.integration";
 import { createClient } from "@supabase/supabase-js";
 import assert from "node:assert/strict";
 import type { Client } from "pg";
@@ -141,6 +142,7 @@ export async function securityTests(root:Client,port:number) {
     assert.equal((await db`select sum(credits)::integer as n from private.promo_claims`)[0].n,80);
     console.log("PASS admin MFA, verification and review gates, concurrent grants, account recreation, alias and subject replay, caps, runtime isolation");
 
+    await workersTest(root,b,c);
     const project=await createProject(b,"local");
     const draft={projectId:project.id,modelId:"flux-schnell",ratio:"1:1",prompt:"fixture"};
     Object.assign(process.env,{FAYPIK_LIVE_APPROVED:"true",FAYPIK_LIVE_USER_IDS:b.userId,
