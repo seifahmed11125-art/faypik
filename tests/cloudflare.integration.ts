@@ -46,6 +46,11 @@ async function test() {
     const attempts=await Promise.allSettled([runOnce(auth,observation,folder),runOnce(auth,observation,folder)]);
     assert.equal(attempts.filter(r=>r.status==="fulfilled").length,1);
     assert.equal(posts,1);
+    const result=JSON.parse(await readFile(join(folder,"result.json"),"utf8"));
+    assert.equal(result.neurons,null);
+    assert.equal(result.bytes,image.length);
+    assert.ok(Number.isSafeInteger(result.elapsedMs) && result.elapsedMs>=0);
+    assert.deepEqual(Object.keys(result).sort(),["bytes","elapsedMs","model","neurons","steps"]);
     assert.deepEqual(await readFile(join(folder,"flux-schnell.jpg")),image);
     assert.ok(!(await readFile(join(folder,"attempt.json"),"utf8")).includes(auth.token));
     for (const [status,reason] of [[3036,"quota"],[429,"rate_limit"],[400,"response"]] as const) {

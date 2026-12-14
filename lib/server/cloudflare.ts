@@ -63,12 +63,18 @@ export async function runOnce(auth:Secrets,observation:Observation,folder:string
       {flag:"wx",mode:0o600});
   } catch { throw new WorkersError("locked"); }
   checkUsage(observation,Date.now());
-  const {image}=await request(auth,true);
+  const started=performance.now();
+  const {image,usage}=await request(auth,true);
+  const elapsedMs=Math.round(performance.now()-started);
   if (typeof image!=="string" || image.length>16_000_000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(image))
     throw new WorkersError("response");
   const bytes=Buffer.from(image,"base64");
   if (bytes.length<128 || bytes.readUInt16BE(0)!==0xffd8 || bytes.readUInt16BE(bytes.length-2)!==0xffd9)
     throw new WorkersError("response");
   await writeFile(join(folder,"flux-schnell.jpg"),bytes,{flag:"wx",mode:0o600});
-  return bytes.length;
+  // Only record numeric per-call evidence. Missing telemetry is not a zero balance.
+  const neurons=Number.isFinite(usage?.neurons) && usage.neurons>=0 ? usage.neurons : null;
+  const result={model,steps,elapsedMs,bytes:bytes.length,neurons};
+  await writeFile(join(folder,"result.json"),JSON.stringify(result),{flag:"wx",mode:0o600});
+  return result;
 }

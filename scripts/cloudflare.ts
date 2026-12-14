@@ -13,9 +13,9 @@ async function main() {
   }
   if (action!=="one-image" || rest.length || !/^\d{1,5}$/.test(remaining??"") || !observed?.endsWith("Z"))
     throw new WorkersError("usage");
-  const bytes=await runOnce(auth,{plan,remaining:Number(remaining),observedAt:Date.parse(observed)},
+  const result=await runOnce(auth,{plan,remaining:Number(remaining),observedAt:Date.parse(observed)},
     ".credentials/workers-ai");
-  console.log("One FLUX JPEG saved locally.",bytes,"bytes. Check Workers AI for final usage.");
+  console.log("One FLUX JPEG saved locally.",result.bytes,"bytes in",result.elapsedMs,"ms. Reported neurons:",result.neurons??"unknown");
 }
 main().catch(error=>{
   console.error("Workers AI stopped:",error instanceof WorkersError?error.reason:"local setup or storage");
