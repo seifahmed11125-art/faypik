@@ -20,6 +20,7 @@
     "test:migrations": "tsx scripts/test-migrations.ts",
     "test:pricing": "tsx tests/pricing.integration.ts",
     "pricing:scenarios": "tsx scripts/pricing-scenarios.ts",
+    "test:cloudflare": "tsx tests/cloudflare.integration.ts",
     "test:provider": "tsx scripts/test-provider-contract.ts"
   },
   "dependencies": {

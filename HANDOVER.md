@@ -1,5 +1,17 @@
 # Filuma — HANDOVER
 
+## Workers AI · private operator test · 14 December 2026
+
+No real authentication or generation has been verified. No public endpoint, worker routing, credit changes, billing, signup or provider fallback. [FLUX.1 Schnell](https://developers.cloudflare.com/workers-ai/models/flux-1-schnell/) uses Cloudflare's REST API with a fixed still-life prompt and four steps. [Upstream model license](https://huggingface.co/black-forest-labs/FLUX.1-schnell) is Apache 2.0. Review hosting terms separately before product use.
+
+1. Run `& 'C:\dev\filuma-review\scripts\setup-cloudflare.ps1'` in a private Windows PowerShell session. Use a scoped Workers AI token for just this account. Both inputs are masked. The script restricts the ignored plaintext .env.local to the current user and only appends missing entries. Never paste secrets in chat, arguments or logs.
+2. From the checkout, run `.\node_modules\.bin\tsx.cmd scripts/check-cloudflare.ts` after building and staging. Then `.\node_modules\.bin\tsx.cmd scripts/cloudflare.ts verify` verifies [model list access](https://developers.cloudflare.com/api/ai/models/methods/list/) only. This does not prove write access, plan or quota.
+3. Verify Workers Free on the same account in billing and record remaining neurons from the Workers AI dashboard. A free domain plan is insufficient. [Cloudflare pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/) documents 10,000 free neurons per UTC day and billable overages on Workers Paid. Never run on Paid, unknown status, concurrent plan changes or uncertain usage.
+4. The local CLI accepts one-image plus the observed plan name, remaining neurons and UTC observation timestamp ending in Z. These are operator attestations, not authenticated billing telemetry. Require a fresh observation under ten minutes in the same UTC day and at least 500 neurons as a conservative buffer. This is not a provider cost guarantee. At 4.8 neurons per 512 tile and 9.6 per step, a 1024 square would estimate 57.6 neurons. Confirm actual consumption in the dashboard afterwards.
+5. An exclusive file in ignored .credentials/workers-ai records the single attempt across process restarts. Do not clear it to retry. All failures after reservation retain the lock, including [3036 free limit](https://developers.cloudflare.com/workers-ai/platform/errors/), HTTP 429 and unknown responses. Keep the JPEG private. The lock is local to this checkout. No distributed quota accounting or automatic plan verification is implemented. Keep public use blocked.
+
+Mocked adapter and existing provider tests, masked append/repeat setup with dummy inputs, lint, typecheck, build and provider-off Playwright test passed. Synthetic markers were absent from changed files and client assets. Actual credentials and dashboard evidence pending.
+
 ## USD pricing and Egypt payment review · 14 December 2026
 
 USD replaces independent regional prices for plans and packs. Both currencies appear in EN and AR. The [scenario table and payment roadmap](docs/financial-scenarios.md) supersede prior EGP assumptions. The CBE sell rate dated 10 December is a historical demonstration only. Local tests cover piastre rounding, stale and altered rates, quote expiry, underpayment, currency and product mismatch and replay. Pricing tests, eight Playwright cases, lint, typecheck and one production build passed.
