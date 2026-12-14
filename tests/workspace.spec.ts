@@ -106,7 +106,7 @@ test("the studio uses the shared backend with the provider off by default", asyn
 test("public landing page explains the product and opens the workspace", async ({ page }) => {
   await page.goto("/en");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Create beyond");
-  await expect(page.getByRole("link", { name: "Start free with 100 credits" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Explore free tools" })).toHaveAttribute("href","/en/tools?section=free");
   await expect(page.getByRole("heading", { name: "Connected today" })).toBeVisible();
   await expect(page.getByRole("slider", { name: "Compare before and after" })).toBeVisible();
   await expect(page.locator(".sidebar")).toHaveCount(0);

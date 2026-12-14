@@ -51,7 +51,7 @@ export const plans: readonly Plan[] = [
     id: "free", name: ["Free", "مجاني"], usd: 0, egp: 0, credits: 0, welcomeCredits: 100,
     dailyJobs: 10, parallel: 1, maxImage: "1024", videoAudio: false, watermark: true,
     commercial: false, priority: false,
-    audience: ["Try the studio with a one-time welcome grant.", "جرّب الاستوديو برصيد ترحيبي لمرة واحدة."],
+    audience: ["Edit locally. Grants require separate approval.", "حرّر محليًا. المنح تتطلب موافقة منفصلة."],
   },
   {
     id: "lite", name: ["Lite", "لايت"], usd: 9, egp: 399, credits: 900, welcomeCredits: 0,

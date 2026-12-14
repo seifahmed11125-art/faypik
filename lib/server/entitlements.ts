@@ -24,7 +24,7 @@ export async function entitlement(workspace: string, environment = "live", db: D
 }
 
 export async function credit(tx: TransactionSql, workspace: string, mode: "sandbox" | "live", amount: number, reference: string) {
-  if (!amount) return;
+  if (!amount) return false;
   await tx`insert into private.generation_accounts (workspace_id, mode) values (${workspace}, ${mode}) on conflict do nothing`;
   await tx`select 1 from private.generation_accounts where workspace_id = ${workspace} and mode = ${mode} for update`;
   const [grant] = await tx`
@@ -36,18 +36,7 @@ export async function credit(tx: TransactionSql, workspace: string, mode: "sandb
     update private.generation_accounts set available = available + ${amount}
     where workspace_id = ${workspace} and mode = ${mode}
   `;
-}
-
-/**
- * One-time welcome grant for the free plan.
- *
- * The old monthly grant let a free workspace claim credits every month forever. The grant reference
- * is now per workspace, and `credit()` deduplicates on it, so repeated calls can never double-grant.
- */
-export async function freeCredits(workspace: string) {
-  const p = await entitlement(workspace);
-  if (p.paused || p.id !== "free" || p.monthly_free_credits === 0) return;
-  await database().begin((tx) => credit(tx, workspace, "live", p.monthly_free_credits, `welcome:${workspace}`));
+  return Boolean(grant);
 }
 
 export async function enforceGenerationPolicy(tx: TransactionSql, workspace: string) {

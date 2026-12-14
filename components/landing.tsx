@@ -124,8 +124,8 @@ export function Landing({ locale }: { locale: Locale }) {
               )}
             </p>
             <div className="landing-cta">
-              <Link className="button primary button-lg" href={href(locale, "account")}>
-                {t("Start free with 100 credits", "ابدأ مجانًا بـ ١٠٠ رصيد")}
+              <Link className="button primary button-lg" href={href(locale, "tools", {section:"free"})}>
+                {t("Explore free tools", "استكشف الأدوات المجانية")}
               </Link>
               <Link className="button secondary button-lg" href={href(locale, "models")}>
                 {t("See what is available", "شوف المتاح")}
@@ -370,7 +370,7 @@ export function Landing({ locale }: { locale: Locale }) {
               ],
               [
                 t("When does paid checkout open?", "الدفع يفتح إمتى؟"),
-                t("After the Egyptian merchant account and the provider agreement are approved. The beta runs on sandbox generation and a welcome credit grant.", "بعد اعتماد حساب التاجر المصري واتفاق المزود. البيتا تعمل على توليد تجريبي ومنحة رصيد ترحيبية."),
+                t("After the Egyptian merchant account and the provider agreement are approved. Welcome credits require separate approval and are currently paused.", "بعد اعتماد حساب التاجر المصري واتفاق المزود. الرصيد الترحيبي يحتاج إلى موافقة منفصلة وهو متوقف حاليًا."),
               ],
             ].map(([question, answer]) => (
               <details key={String(question)}>
@@ -384,7 +384,7 @@ export function Landing({ locale }: { locale: Locale }) {
         <section className="landing-final">
           <div className="final-glow" aria-hidden="true" />
           <h2>{t("Bring your next brief here.", "هات فكرتك الجديدة هنا.")}</h2>
-          <p>{t("Open the workspace, start with 100 credits and see the price of every run before you spend it.", "ادخل مساحة العمل، ابدأ بـ ١٠٠ رصيد، وشوف سعر كل تشغيل قبل ما تصرفه.")}</p>
+          <p>{t("Edit locally for free and estimate cloud costs before you spend.", "حرّر محليًا مجانًا وقدّر تكلفة السحابة قبل الإنفاق.")}</p>
           <Link className="button primary button-lg" href={href(locale, "account")}>
             {t("Start free", "ابدأ مجانًا")}
             <ArrowRight size={16} className="directional" />

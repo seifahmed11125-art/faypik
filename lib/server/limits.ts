@@ -11,4 +11,5 @@ export async function limit(action: string, scope: string, maxHits: number, seco
     returning hits
   `;
   if (hits > maxHits) throw new Problem(429, "rate_limited");
+  return hits;
 }

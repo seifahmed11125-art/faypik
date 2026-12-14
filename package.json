@@ -16,6 +16,7 @@
     "test:generation": "tsx tests/generation.integration.ts",
     "worker:billing": "tsx scripts/billing-worker.ts",
     "test:billing": "tsx tests/billing.integration.ts",
+    "test:security": "tsx scripts/test-migrations.ts --security",
     "test:migrations": "tsx scripts/test-migrations.ts",
     "pricing:scenarios": "tsx scripts/pricing-scenarios.ts",
     "test:provider": "tsx scripts/test-provider-contract.ts"

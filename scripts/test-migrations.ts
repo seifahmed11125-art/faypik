@@ -3,7 +3,7 @@
  *
  * Starts a disposable PostgreSQL cluster with embedded-postgres (no Docker, no paid service), creates
  * the minimal Supabase fixtures the migrations depend on, then verifies both paths:
- *   1. a fresh database receiving all six migrations in order;
+ *   1. a fresh database receiving all migrations in order;
  *   2. an existing database that stops at migration five, holds legacy plans/offers/orders and
  *      subscriptions, then receives the Filuma plan migration without losing or orphaning rows.
  *
@@ -34,7 +34,10 @@ create table auth.users (
   email text unique,
   email_confirmed_at timestamptz
 );
-create function auth.uid() returns uuid language sql stable as $$ select null::uuid $$;
+grant usage on schema auth to authenticated;
+create function auth.uid() returns uuid language sql stable as $$
+  select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid
+$$;
 create schema storage;
 create table storage.buckets (
   id text primary key,
@@ -86,7 +89,7 @@ async function main() {
 
     const files = (await readdir(migrationsDir)).filter((name) => name.endsWith(".sql")).sort();
     console.log("migrations:", files.join(", "));
-    assert(files.length === 9, "expected nine migrations");
+    assert(files.length === 10, "expected ten migrations");
     const planMigration = files[5];
 
     // ---- Path 1: fresh database -------------------------------------------------
@@ -101,7 +104,7 @@ async function main() {
     const buckets = await scalar(client, "select count(*)::text as value from storage.buckets where id in ('workspace-assets','generation-outputs') and public is false");
     assert(buckets === "2", "two private buckets");
     const rls = await scalar(client, "select count(*)::text as value from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname in ('public','private') and c.relkind = 'r' and c.relrowsecurity");
-    assert(rls === "23", `23 RLS-enabled tables (got ${String(rls)})`);
+    assert(rls === "27", `27 RLS-enabled tables (got ${String(rls)})`);
 
     let rejected = false;
     try {
@@ -119,6 +122,14 @@ async function main() {
     }
     const welcome = await scalar(client, "select monthly_free_credits::text as value from private.commercial_plans where id = 'free'");
     assert(welcome === String(plans.find((plan) => plan.id === "free")!.welcomeCredits), "free welcome grant matches lib/pricing.ts");
+
+    const runtimeSql = await readFile(join(root, "supabase/ops/runtime-role.sql"), "utf8");
+    await client.query(runtimeSql);
+    await client.query("create role runtime_login login password 'runtime-pass' in role faypik_runtime");
+    if (process.argv.includes("--security")) {
+      const {securityTests}=await import("../tests/launch.integration");
+      await securityTests(client,PORT);
+    }
 
     // ---- Brand kit storage and free-credit duplicate protection -------------------
     const brandUser = await client.query<{ id: string }>("insert into auth.users (email, email_confirmed_at) values ('brand@example.test', now()) returning id");
@@ -152,9 +163,7 @@ async function main() {
     assert(await scalar(client, "select count(*)::text as value from pg_constraint where conrelid = 'private.generation_quotes'::regclass and contype = 'c' and pg_get_constraintdef(oid) like '%negative_prompt%'") === "1", "negative prompt length is bounded");
     assert(await scalar(client, "select count(*)::text as value from pg_constraint where conrelid = 'private.generation_quotes'::regclass and contype = 'c' and pg_get_constraintdef(oid) like '%seed%'") === "1", "seed range is bounded");
     // ---- Runtime role: brand_kits privileges and Auth isolation ------------------
-    const runtimeSql = await readFile(join(root, "supabase/ops/runtime-role.sql"), "utf8");
-    await client.query(runtimeSql);
-    await client.query("create role runtime_login login password 'runtime-pass' in role faypik_runtime");
+
     assert(await scalar(client, "select has_table_privilege('faypik_runtime','private.brand_kits','SELECT')::text as value") === "true", "runtime group can select brand kits");
     assert(await scalar(client, "select has_table_privilege('faypik_runtime','private.brand_kits','DELETE')::text as value") === "false", "runtime group cannot delete brand kits");
     assert(await scalar(client, "select has_table_privilege('faypik_runtime','auth.users','SELECT')::text as value") === "false", "runtime group cannot read auth.users");
@@ -208,13 +217,20 @@ async function main() {
       values ($1,$2,'test','legacy-sub','legacy-tx','pro','active', now() + interval '20 days')`, [legacyWorkspace.rows[0].id, order.rows[0].id]);
     await upgrade.query("insert into private.commercial_accounts (workspace_id, generation_paused) values ($1, false)", [legacyWorkspace.rows[0].id]);
 
-    await runFile(upgrade, planMigration);
+    for (const file of files.slice(files.indexOf(planMigration))) await runFile(upgrade,file);
 
     assert(await scalar(upgrade, "select plan_id as value from private.billing_subscriptions where provider_subscription_id = 'legacy-sub'") === "starter", "subscription plan migrated pro → starter");
     assert(await scalar(upgrade, "select entitlement as value from private.billing_orders where provider_order_id = 'legacy-order'") === "starter", "order entitlement migrated pro → starter");
     assert(await scalar(upgrade, "select plan_id as value from private.billing_offers where name = 'Legacy Pro'") === "starter", "offer plan migrated pro → starter");
     assert(await scalar(upgrade, "select count(*)::text as value from private.commercial_plans") === "5", "plan catalogue still has exactly five rows after upgrade");
 
+    if (process.argv.includes("--security")) {
+      const {execFileSync}=await import("node:child_process");
+      await client.query("create database filuma_billing_test");
+      execFileSync(process.execPath,["--import","tsx","tests/billing.integration.ts"],{
+        stdio:"inherit",env:{...process.env,FAYPIK_DATABASE_URL:`postgres://postgres:postgres@127.0.0.1:${PORT}/filuma_billing_test`},
+      });
+    }
     console.log("\nMIGRATION TESTS PASSED: fresh install and populated upgrade path.");
   } finally {
     try { await upgrade?.end(); } catch { /* already closed */ }

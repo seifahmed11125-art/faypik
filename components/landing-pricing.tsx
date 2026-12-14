@@ -59,7 +59,7 @@ export function LandingPricing({ locale }: { locale: Locale }) {
               </div>
               <p className="plan-credits">
                 {plan.usd === 0
-                  ? t("100 welcome credits, one time", "١٠٠ رصيد ترحيبي لمرة واحدة")
+                  ? t("Welcome grants paused", "الرصيد الترحيبي متوقف")
                   : t(`${plan.credits.toLocaleString("en-US")} credits / mo`, `${plan.credits.toLocaleString("en-US")} رصيد / شهريًا`)}
               </p>
               <ul className="plan-spec">

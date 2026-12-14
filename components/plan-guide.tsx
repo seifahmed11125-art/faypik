@@ -53,7 +53,7 @@ export function PriceGuide({locale,offers,environment,loading}:{
         <h2>{name}</h2>
         <p>{t(...p.audience)}</p>
         <div className="pg-price"><bdi>{amount(p.usd,p.egp)}</bdi> {p.usd>0 && <span>{t("/ mo","شهريًا")}</span>}</div>
-        <strong>{fmt(n)} {p.credits?t("credits / month","رصيد شهريًا"):t("welcome credits once","رصيد لمرة واحدة")}</strong>
+        <strong>{fmt(n)} {p.credits?t("credits / month","رصيد شهريًا"):t("welcome credits · paused","رصيد ترحيبي · متوقف")}</strong>
         <p>{volume(n)}</p>
         <ul>
           <li>{t(`${p.dailyJobs} jobs/day · ${p.parallel} parallel`,`${p.dailyJobs} طلب يوميًا · ${p.parallel} متزامن`)}</li>
@@ -86,7 +86,7 @@ export function PriceGuide({locale,offers,environment,loading}:{
           <label>{t("Total outputs","عدد النتائج")}<input type="number" min="1" value={outputs} onChange={e=>setOutputs(e.target.value)}/></label>
         </div>
         <p><bdi>{modelTrack[model]} · {model==="wan-22" && locale==="ar"?"480p · 81 إطارًا ≈ 5 ثوانٍ":presets[model]}</bdi> · {models[model].reference?t("1 reference","مرجع واحد"):t("Text only","نص فقط")}</p>
-        <p>{t("One job per output at the listed preset. Sandbox uses separate rates. The server confirms the final cloud quote.","طلب لكل نتيجة بالإعداد الموضّح. للاختبار تسعير مستقل. يؤكد الخادم سعر السحابة النهائي.")}</p>
+        <p>{t("Illustrative balances only. Welcome grants are paused. One job per output. Sandbox uses separate rates. The server confirms the final cloud quote.","أرصدة توضيحية فقط. المنح متوقفة. طلب لكل نتيجة. للاختبار تسعير مستقل. يؤكد الخادم سعر السحابة النهائي.")}</p>
       </div>
       <div className="pg-total" aria-live="polite">
         {cost ? <>

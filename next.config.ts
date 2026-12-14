@@ -26,7 +26,8 @@ const config: NextConfig = {
         { key: "Content-Security-Policy", value: [
           "default-src 'self'", "object-src 'none'", "base-uri 'self'", "frame-ancestors 'none'", "form-action 'self'",
           `img-src 'self' data: blob:${mediaOrigin}`, `media-src 'self' blob:${mediaOrigin}`, "style-src 'self' 'unsafe-inline'",
-          "script-src 'self' 'unsafe-inline'" + (process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : ""),
+          "frame-src 'self' https://challenges.cloudflare.com",
+          "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com" + (process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : ""),
         ].join("; ") },
         ...(process.env.FAYPIK_APP_ORIGIN?.startsWith("https://") ? [
           { key: "Strict-Transport-Security", value: "max-age=31536000" },

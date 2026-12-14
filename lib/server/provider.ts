@@ -1,10 +1,11 @@
 import { readFile } from "node:fs/promises";
 import { models, type Mode, type ModelId } from "../generation";
+import { authorizeDispatch } from "./financial-guard";
 import { required } from "./config";
 import { referenceImage } from "./files";
 import { Problem } from "./config";
 
-export type ProviderJob = { id: string; model_id: ModelId; prompt: string; ratio: string; provider_request_id: string | null; attempts: number; seed?: number | null; negative_prompt?: string | null; workspace_id?: string; reference_asset_id?: string | null };
+export type ProviderJob = { lease_token?: string; id: string; model_id: ModelId; prompt: string; ratio: string; provider_request_id: string | null; attempts: number; seed?: number | null; negative_prompt?: string | null; workspace_id?: string; reference_asset_id?: string | null };
 type Poll = { state: "queued" | "running" } | { state: "succeeded"; bytes: Buffer; type: "image/png" | "image/webp" | "video/mp4"; extension: string; billableUnits?: string };
 export class ProviderRejected extends Error {}
 
@@ -68,6 +69,9 @@ export async function submitProvider(mode: Mode, job: ProviderJob): Promise<stri
     catch (error) { throw new ProviderRejected(error instanceof Problem ? error.code : "reference_unavailable"); }
   }
   if (mode === "sandbox") return job.id;
+  if (!job.lease_token) throw new ProviderRejected("dispatch_blocked");
+  try { await authorizeDispatch(job.id,job.lease_token); }
+  catch { throw new ProviderRejected("dispatch_blocked"); }
   const { data: result } = await fal(`/${models[job.model_id].endpoint}`, falBody(job, reference));
   if (typeof result.request_id !== "string" || !providerId.test(result.request_id)) throw new Error("missing_provider_id");
   return result.request_id;

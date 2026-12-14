@@ -1,9 +1,10 @@
 import { accountReady, workspace } from "../../../lib/server/auth";
-import { commercialGeneration, mode, Problem } from "../../../lib/server/config";
+import { liveEligibility } from "../../../lib/server/financial-guard";
+import { database } from "../../../lib/server/db";
+import { mode, Problem } from "../../../lib/server/config";
 import { operationalAlert } from "../../../lib/server/monitoring";
 import { json, problem, readObject, uuid } from "../../../lib/server/http";
 import { availableModels } from "../../../lib/server/prices";
-import { freeCredits } from "../../../lib/server/entitlements";
 import { balance, createProject, finish, jobList, projectList, quote, retryQuote, submit } from "../../../lib/server/jobs";
 
 function currentMode() {
@@ -18,9 +19,15 @@ export async function GET() {
     const active = mode();
     const historyMode = active ?? "live";
     const scope = await workspace();
-    if (active === "live" && commercialGeneration()) await freeCredits(scope.workspaceId);
-    const canGenerate = active === "sandbox" || (active === "live" && (commercialGeneration()
-      || process.env.FAYPIK_LIVE_USER_IDS?.split(",").map((id) => id.trim()).includes(scope.userId)));
+    let canGenerate = active === "sandbox";
+    if (active === "live") {
+      try {
+        await liveEligibility(database(),scope);
+        canGenerate=true;
+      } catch (error) {
+        if (!(error instanceof Problem)) throw error;
+      }
+    }
     const [credits, projects, jobs, eligible] = await Promise.all([
       balance(scope, historyMode), projectList(scope), jobList(scope, historyMode),
       canGenerate && active ? availableModels(active) : [],

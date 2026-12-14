@@ -1,5 +1,6 @@
 "use client";
 
+import { Turnstile } from "./turnstile";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
@@ -24,6 +25,9 @@ const issueLabels: Record<string, readonly [string,string]> = {
   file_in_use: ["A generation request is using this reference.", "فيه طلب توليد بيستخدم الصورة المرجعية دي."],
   credentials_invalid: ["Check your credentials and confirm your email.", "راجع بيانات الدخول وأكّد بريدك."],
   invalid_request: ["Check the form and try again.", "راجع البيانات وجرّب تاني."],
+  captcha_required: ["Complete verification and try again.", "أكمل التحقق وحاول مجددًا."],
+  verification_failed: ["Verification failed. Try again later.", "تعذّر التحقق. حاول لاحقًا."],
+  signup_unavailable: ["Registration unavailable. Use a permanent address or request review.", "التسجيل غير متاح. استخدم بريدًا دائمًا أو اطلب المراجعة."],
   rate_limited: ["Too many requests. Try again later.", "طلبات كثيرة. جرّب لاحقًا."],
   mfa_required: ["Verify your authenticator in Account to continue.", "أكّد تطبيق المصادقة من صفحة الحساب."],
   admin_mfa_required: ["Verify your authenticator in Account to open the dashboard.", "أكّد تطبيق المصادقة من صفحة الحساب."],
@@ -118,7 +122,7 @@ export function Account({ locale }: { locale: Locale }) {
     const button = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
     const action = button?.value ?? "login";
     void change.act(async () => {
-      await call("/api/account", { action, email: form.get("email"), password: form.get("password") });
+      await call("/api/account", { ...Object.fromEntries(form), action });
       if (action === "login") {
         if (billingReturn) window.location.assign(billingReturn);
         else await account.reload();
@@ -144,9 +148,10 @@ export function Account({ locale }: { locale: Locale }) {
     {account.issue === "sign_in_required" && <form className="panel form-stack account-form" onSubmit={sign}>
       <label>{t("Email", "البريد الإلكتروني")}<input name="email" type="email" required maxLength={254} autoComplete="email" /></label>
       <label>{t("Password", "كلمة المرور")}<input name="password" type="password" minLength={8} autoComplete="current-password" /></label>
+      <Turnstile locale={locale} busy={change.busy}/>
       <div className="card-actions">
         <button className="button primary" value="login" disabled={change.busy}>{t("Sign in", "دخول")}</button>
-        <button className="button secondary" value="signup" disabled={change.busy}>{t("Create account", "أنشئ حسابًا")}</button>
+        <span>{t("Public signup is closed.", "التسجيل العام مغلق.")}</span>
         <button className="button secondary" value="recovery" disabled={change.busy}>{t("Reset password", "استرجاع كلمة المرور")}</button>
       </div>
     </form>}
@@ -161,6 +166,7 @@ export function Account({ locale }: { locale: Locale }) {
           <button className="button secondary" disabled={change.busy}>{t("Save profile", "احفظ الملف")}</button>
         </form>
         <form className="panel form-stack" onSubmit={(event) => submit(event, "password")}>
+          {!recovery && <Turnstile locale={locale} busy={change.busy}/>}
           <h2>{t("Change password", "تغيير كلمة المرور")}</h2>
           {!recovery && <label>{t("Current password", "كلمة المرور الحالية")}<input name="currentPassword" type="password" autoComplete="current-password" required /></label>}
           <label>{t("New password", "كلمة المرور الجديدة")}<input name="password" type="password" autoComplete="new-password" minLength={12} required /></label>
@@ -236,6 +242,7 @@ function AccountPrivacy({ locale }: { locale: Locale }) {
       <p>{t("New generation and checkout pause while an account deletion request is pending. Billing records may need to be retained.",
         "التوليد الجديد والدفع بيتوقفوا لحد ما طلب الحذف يتراجع. بعض سجلات الفوترة ممكن نحتاج نحتفظ بيها.")}</p>
       <label>{t("Current password", "كلمة المرور الحالية")}<input name="password" type="password" autoComplete="current-password" required /></label>
+      <Turnstile locale={locale} busy={change.busy}/>
       <label>{t("Type DELETE to confirm", "اكتب DELETE للتأكيد")}<input name="confirmation" pattern="DELETE" required /></label>
       <button className="button primary" disabled={change.busy}>{t("Confirm request", "أكّد الطلب")}</button>
     </form>}

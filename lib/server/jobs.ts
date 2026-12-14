@@ -1,5 +1,6 @@
 import { advancedCapabilities, isModel, models, needsPrompt, referenceLimit, type JobSummary, type Mode, type ModelId, type ProjectSummary, type QuoteSummary } from "../generation";
-import { commercialGeneration, integerSetting, Problem } from "./config";
+import { checkBudget, checkFunding, liveEligibility } from "./financial-guard";
+import { commercialGeneration, Problem } from "./config";
 import { enforceGenerationPolicy, entitlement } from "./entitlements";
 import { approvedPrice } from "./prices";
 import { storageUsage } from "./files";
@@ -68,8 +69,8 @@ export async function quote(scope: Scope, mode: Mode, body: Record<string, unkno
   if (seedValue !== null && !advancedCapabilities[modelId].seed) throw new Problem(400, "seed_unsupported");
   const negative = advancedCapabilities[modelId].negative && body.negativePrompt ? trimmed(body.negativePrompt, 500) : null;
   if (body.negativePrompt && !advancedCapabilities[modelId].negative) throw new Problem(400, "negative_unsupported");
+  if (mode === "live") await liveEligibility(database(), scope);
   const price = await approvedPrice(modelId, mode);
-  if (mode === "live" && (await entitlement(scope.workspaceId)).paused) throw new Problem(403, "workspace_paused");
   await balance(scope, mode);
 
   return database().begin(async (tx) => {
@@ -140,13 +141,19 @@ export async function submit(scope: Scope, mode: Mode, body: Record<string, unkn
         and q.author_id = ${scope.userId} and p.archived_at is null
     `;
     if (!offer) throw new Problem(404, "quote_not_found");
-    if (!offer.valid || (await approvedPrice(offer.model_id, mode, tx)).version !== offer.price_version) throw new Problem(409, "quote_expired");
+    const price = await approvedPrice(offer.model_id, mode, tx);
+    if (!offer.valid || price.version !== offer.price_version || price.credits !== offer.credits ||
+        price.maximum !== offer.max_cost_microusd || (mode === "live" && price.maximum <= 0)) throw new Problem(409, "quote_expired");
     if (offer.reference_asset_id) {
       const [active] = await tx`select 1 from public.assets where id = ${offer.reference_asset_id}
         and workspace_id = ${scope.workspaceId} and upload_state = 'ready' and hidden_at is null for share`;
       if (!active) throw new Problem(404, "reference_unavailable");
     }
-    if (mode === "live") await enforceGenerationPolicy(tx, scope.workspaceId);
+    if (mode === "live") {
+      await liveEligibility(tx, scope);
+      await enforceGenerationPolicy(tx, scope.workspaceId);
+      await checkFunding(tx,scope.workspaceId,account.available,offer.credits);
+    }
     if (account.available < offer.credits) throw new Problem(409, "insufficient_credits");
     const [{ count }] = await tx<{ count: number }[]>`
       select count(*)::integer as count from private.generation_jobs where workspace_id = ${scope.workspaceId}
@@ -160,23 +167,7 @@ export async function submit(scope: Scope, mode: Mode, body: Record<string, unkn
       if (await storageUsage(tx, scope.workspaceId) + BigInt(reservedBytes) > BigInt(plan.storage_bytes)) {
         throw new Problem(409, "storage_limit");
       }
-      // Serialize the cost cap across accounts. Pending work can run after midnight.
-      await tx`select pg_advisory_xact_lock(9928541)`;
-      const [{ daily, monthly }] = await tx<{ daily: string; monthly: string }[]>`
-        select coalesce(sum(q.max_cost_microusd) filter (where j.finished_at is null
-          or j.finished_at >= date_trunc('day', now(), 'UTC')), 0)::text as daily,
-          coalesce(sum(q.max_cost_microusd), 0)::text as monthly
-        from private.generation_jobs j join private.generation_quotes q on q.id = j.quote_id
-        where j.mode = 'live' and j.state <> 'canceled' and (
-          j.finished_at >= date_trunc('month', now(), 'UTC') or j.finished_at is null
-        )
-      `;
-      const exceedsDay = Number(daily) + offer.max_cost_microusd > integerSetting("FAYPIK_LIVE_DAILY_MAX_MICROUSD");
-      const exceedsMonth = process.env.FAYPIK_LIVE_MONTHLY_MAX_MICROUSD
-        && Number(monthly) + offer.max_cost_microusd > integerSetting("FAYPIK_LIVE_MONTHLY_MAX_MICROUSD");
-      if (exceedsDay || exceedsMonth) {
-        throw new Problem(429, "provider_budget_reached");
-      }
+      await checkBudget(tx,scope.workspaceId,offer.max_cost_microusd);
     }
 
     const [job] = await tx<{ id: string }[]>`
