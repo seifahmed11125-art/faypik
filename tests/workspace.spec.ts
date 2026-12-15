@@ -57,7 +57,9 @@ test("pricing defaults to USD with the four published plans and keeps Arabic dir
   await expect(page.getByRole("heading", { name: "Creator", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Studio", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "USD" })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByText("$0.00", { exact: true })).toBeVisible();
+  await expect(page.locator(".pg-local")).toContainText("Browser tools · 0 credits");
+  await expect(page.locator(".pg-local")).toContainText("40 one-time welcome credits · paused");
+  await expect(page.locator(".pg-plans .pg-price > bdi")).toHaveText(["$9","$19","$39","$99"]);
   await page.getByRole("button", { name: "EGP" }).click();
   await expect(page.getByRole("button", { name: "EGP" })).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("link", { name: /switch language/ }).click();

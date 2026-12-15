@@ -71,3 +71,53 @@ test("USD and historical EGP stay visible when switching the primary currency",a
   await page.getByRole("button",{name:"EGP",exact:true}).click();
   await expect(page.locator('[data-plan="studio"] .pg-price bdi').first()).toHaveText((5376).toLocaleString("ar")+" ج.م");
 });
+
+test("pricing compares server configurations and keeps historical checkout closed",async({page})=>{
+  await page.goto("/en/pricing");
+  await expect(page.locator(".pg-fx")).toContainText("Historical CBE");
+  await expect(page.locator(".pg a[href*='billing']")).toHaveCount(0);
+  await expect(page.locator("#compare tbody tr").first()).toContainText("9001,9003,9009,900");
+  const calc=page.locator("#calculator");
+  await calc.getByRole("button",{name:"Pin for comparison"}).click();
+  await calc.getByLabel("Cloud model").selectOption("recraft");
+  await calc.getByLabel("Quality").selectOption("Pro");
+  await expect(calc.locator(".pg-versus")).toContainText("129 credits / output");
+  await expect(calc.locator(".pg-versus")).toContainText("Private operator test");
+  await page.route("**/api/estimates",route=>route.fulfill({json:{credits:1,each:1,simulation:false}}));
+  await calc.getByLabel("Quality").selectOption("standard");
+  await expect(calc.getByRole("alert")).toBeVisible();
+  await expect(calc.locator("h3")).toHaveCount(0);
+});
+
+test("mobile Arabic pricing stays within the viewport and supports keyboard navigation",async({page})=>{
+  await page.setViewportSize({width:360,height:740});
+  await page.goto("/ar/pricing");
+  await expect(page.locator(".pg-total h3")).toBeVisible();
+  await page.locator("[data-plan=studio] a").press("Enter");
+  await expect(page.locator("#calculator select").first()).toHaveValue("studio");
+  await page.locator(".pg-faq summary").first().press("Enter");
+  await expect(page.locator(".pg-faq details[open]")).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(360);
+});
+
+test("sticky Studio actions leave focused mobile controls reachable in both directions",async({page})=>{
+  await page.setViewportSize({width:390,height:680});
+  for(const path of ["en/image","ar/video"]){
+    await page.goto("/"+path);
+    const prompt=page.locator("#creative-prompt");
+    await prompt.click();
+    await page.setViewportSize({width:390,height:440});
+    await prompt.press("End");
+    await page.keyboard.type("Studio");
+    await expect(prompt).toHaveValue("Studio");
+    await page.keyboard.press("Tab");
+    const summary=page.locator(".studio-section summary").first();
+    await summary.press("Enter");
+    await page.keyboard.press("Tab");
+    const select=page.locator(".studio-section select").first();
+    await expect(select).toBeFocused();
+    await select.click({trial:true,timeout:3000});
+    await expect(page.locator(".studio-submit")).toBeInViewport();
+    await page.setViewportSize({width:390,height:680});
+  }
+});

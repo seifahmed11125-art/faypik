@@ -8,6 +8,7 @@ import type { choices } from "../lib/server/rate-card";
 import { href, pick, type Locale } from "../lib/routes";
 
 type Choice=typeof choices[number];
+type Snapshot={name:string;status:string;settings:string;each:number};
 type Estimate={key:string;each:number;credits:number};
 const samples=[
   ["Glass campaign","حملة زجاجية","Amber perfume bottle on brushed steel, narrow rim light, soft ivory bounce, 85mm macro, negative space at left for copy, no lettering.","زجاجة عطر عنبرية فوق فولاذ مصقول، إضاءة حواف ضيقة وانعكاس عاجي ناعم، عدسة ماكرو 85 مم، مساحة فارغة يسارًا دون كتابة."],
@@ -27,6 +28,7 @@ export function BudgetPlanner({locale,planId,setPlanId}:{locale:Locale;planId:st
   const [audio,setAudio]=useState(false);
   const [outputs,setOutputs]=useState("1");
   const [custom,setCustom]=useState("100");
+  const [pinned,pin]=useState<Snapshot>();
   const [estimate,setEstimate]=useState<Estimate>();
   const [error,setError]=useState("");
   const plan=plans.find(p=>p.id===planId);
@@ -56,6 +58,8 @@ export function BudgetPlanner({locale,planId,setPlanId}:{locale:Locale;planId:st
         const r=await fetch("/api/estimates",{method:"POST",headers:{"Content-Type":"application/json"},body:key,signal:ac.signal});
         if(!r.ok) throw new Error();
         const result=await r.json();
+        if(result.simulation!==true || !Number.isSafeInteger(result.each) || result.each<=0 ||
+          !Number.isSafeInteger(result.credits) || result.credits!==result.each*JSON.parse(key).count) throw new Error();
         if(!ac.signal.aborted){setEstimate({...result,key});setError("");}
       } catch { if(!ac.signal.aborted) setError(key); }
     },150);
@@ -65,12 +69,20 @@ export function BudgetPlanner({locale,planId,setPlanId}:{locale:Locale;planId:st
     setModel(r.id);setQuality("standard");setAudio(false);setRefs(r.refs[0]);setResolution(r.resolutions[0]);
     setDuration(r.seconds[0]);setOutputs("1");
   }
-  const result=estimate?.key===key?estimate:null;
+  const result=estimate?.key===key && error!==key?estimate:null;
+  const status=trial?t("Welcome simulation · paused","محاكاة الترحيب · متوقفة"):
+    current?.id==="flux-schnell"?t("Private operator test · estimate only","اختبار مشغّل خاص · تقدير فقط"):
+    ["wan-preset","wan-22","flux-edit"].includes(current?.id)?t("Studio draft · estimate only","مسودة استوديو · تقدير فقط"):t("Planned model · estimate only","نموذج مخطط · تقدير فقط");
+  const snapshot=current && result ? {
+    status,name:current.name,each:result.each,
+    settings:[resolution||current.resolutions[0],duration && duration+"s",quality==="standard"?t("Standard","قياسي"):quality,
+      refs && fmt(refs)+t(" ref"," مرجع"),current.audio && (audio?t("Audio","صوت"):t("Silent","صامت"))].filter(Boolean).join(" · "),
+  }:null;
   const left=budget-(result?.credits??0);
   return <section id="calculator" className="pg-calc" aria-labelledby="calc-title" tabIndex={-1}>
     <div>
       <h2 id="calc-title"><Calculator size={22}/>{t("Credit calculator","حاسبة الرصيد")}</h2>
-      <p>{t("Planning only · 14 Dec 2026. Up to four separate jobs. No charge or generation.","للتخطيط فقط · ١٤ ديسمبر ٢٠٢٦. حتى أربعة طلبات منفصلة دون خصم أو توليد.")}</p>
+      <p>{t("Simulate up to four jobs. No generation or charge.","محاكاة حتى أربعة طلبات دون خصم أو توليد.")}</p>
       <div className="pg-fields">
         <label>{t("Credit source","مصدر الرصيد")}
           <select value={planId} onChange={e=>setPlanId(e.target.value)}>
@@ -106,9 +118,10 @@ export function BudgetPlanner({locale,planId,setPlanId}:{locale:Locale;planId:st
           <label>{t("Total outputs","عدد النتائج")}<input type="number" min="1" max={trial?(model==="wan-22"?1:3):4} value={outputs} onChange={e=>setOutputs(e.target.value)}/></label>
         </>}
       </div>
+      {current && <strong className="pg-status">{status}</strong>}
       {trial?<><p>{t("Paused · One reviewed grant. Up to three eligible images or one silent 2-second clip. No renewal.","متوقف · منحة واحدة بعد المراجعة. حتى ثلاث صور مؤهلة أو مقطع صامت لثانيتين دون تجديد.")}</p>
         {samples.map(([en,ar,p,a])=><details key={en}><summary>{t(en,ar)}</summary><p>{t(p,a)}</p></details>)}
-      </>:<p>{t("Only priced presets are shown. Planned models remain disabled. Sandbox rates are separate.","تظهر الإعدادات المسعّرة فقط. النماذج المخططة غير مفعّلة. للاختبار تسعير مستقل.")}</p>}
+      </>:<p>{t("Pin a rate and change the model or settings to compare costs. Sandbox rates are separate.","ثبّت السعر وغيّر النموذج أو الإعدادات للمقارنة. للاختبار تسعير مستقل.")}</p>}
     </div>
     <div className="pg-total" aria-live="polite">
       {error==="catalogue" || (key && error===key)?<p role="alert">{t("Estimate unavailable. Check settings.","التقدير غير متاح. تحقق من الإعدادات.")}</p>:
@@ -119,7 +132,17 @@ export function BudgetPlanner({locale,planId,setPlanId}:{locale:Locale;planId:st
         <strong className={left<0?"pg-gap":""}>{left<0?t(`Short by ${fmt(-left)} credits`,`ينقصك ${fmt(-left)} رصيد`):t(`${fmt(left)} credits left`,`المتبقي ${fmt(left)} رصيد`)}</strong>
         {!trial && <p>{t(`Up to ${fmt(Math.floor(budget/result.each))} outputs on this balance`,`حتى ${fmt(Math.floor(budget/result.each))} نتيجة بهذا الرصيد`)}{plan && t(` · ${plan.dailyJobs} jobs/day`,` · ${plan.dailyJobs} طلب يوميًا`)}</p>}
       </>:<p>{t("Calculating…","جارٍ الحساب…")}</p>}
+      {!trial && snapshot && <button className="pg-action" onClick={()=>pin(pinned?undefined:snapshot)}>
+        {pinned?t("Clear comparison","مسح المقارنة"):t("Pin for comparison","ثبّت للمقارنة")}
+      </button>}
       <Link className="pg-link" href={href(locale,"models")}>{t("Smart model selector","اختيار النموذج الذكي")} <ArrowUpRight size={15}/></Link>
     </div>
+    {pinned && <div className="pg-versus">
+      {[pinned,snapshot].map((item,i)=><div key={i}>
+        <small>{i?t("Current","الحالي"):t("Pinned","المثبّت")}</small>
+        {item?<><strong><bdi>{item.name}</bdi></strong><span>{item.settings}</span><small>{item.status}</small>
+          <b>{fmt(item.each)} {t("credits / output","رصيد لكل نتيجة")}</b></>:t("No estimate","لا يوجد تقدير")}
+      </div>)}
+    </div>}
   </section>;
 }
