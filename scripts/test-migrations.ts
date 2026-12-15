@@ -89,7 +89,7 @@ async function main() {
 
     const files = (await readdir(migrationsDir)).filter((name) => name.endsWith(".sql")).sort();
     console.log("migrations:", files.join(", "));
-    assert(files.length === 12, "expected twelve migrations");
+    assert(files.length === 13, "expected thirteen migrations");
     const planMigration = files[5];
 
     // ---- Path 1: fresh database -------------------------------------------------
@@ -229,6 +229,13 @@ async function main() {
       await client.query("create database filuma_billing_test");
       execFileSync(process.execPath,["--import","tsx","tests/billing.integration.ts"],{
         stdio:"inherit",env:{...process.env,FAYPIK_DATABASE_URL:`postgres://postgres:postgres@127.0.0.1:${PORT}/filuma_billing_test`},
+      });
+    }
+    if(process.argv.includes("--generation")){
+      const {execFileSync}=await import("node:child_process");
+      await client.query("create database filuma_phase2_test");
+      execFileSync(process.execPath,["--import","tsx","tests/generation.integration.ts"],{
+        stdio:"inherit",env:{...process.env,FAYPIK_DATABASE_URL:`postgres://postgres:postgres@127.0.0.1:${PORT}/filuma_phase2_test`},
       });
     }
     console.log("\nMIGRATION TESTS PASSED: fresh install and populated upgrade path.");

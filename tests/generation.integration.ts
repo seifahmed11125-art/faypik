@@ -98,7 +98,7 @@ async function run() {
   console.log("PASS workspace isolation and browser role ledger denial");
 
   const providerJob = { id: "fixture", prompt: "Local payload test", ratio: "1:1", attempts: 0, provider_request_id: null };
-  assert.equal(falBody({ ...providerJob, model_id: "wan-22" }).num_frames, 81);
+  assert.equal(falBody({ ...providerJob, model_id: "wan-22", ratio:"16:9" }).num_frames, 81);
   assert.equal(falBody({ ...providerJob, model_id: "aura-sr" }, "data:image/png;base64,fixture").upscale_factor, 4);
   assert.equal(falBody({ ...providerJob, model_id: "birefnet" }, "data:image/png;base64,fixture").output_format, "png");
   const edit = falBody({ ...providerJob, model_id: "flux-edit" }, "data:image/png;base64,fixture");

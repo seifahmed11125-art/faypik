@@ -1,3 +1,4 @@
+import { contractVersion } from "./provider-route";
 import { validateRevision } from "./rate-card";
 import { models, type Mode, type ModelId } from "../generation";
 import { integerSetting, Problem } from "./config";
@@ -25,7 +26,7 @@ export async function approvedPrice(id: ModelId, mode: Mode, reader?: Reader) {
     const age = Date.now() - current.verifiedAt.getTime();
     if (age < 0 || age > ageLimit) throw new Problem(503, "pricing_unavailable");
     validateRevision(id,current.maximum,current.credits);
-    return { credits: current.credits, maximum: current.maximum, version: current.id };
+    return { credits: current.credits, maximum: current.maximum, version: contractVersion(id,current.id) };
   }
 
   // Existing staging deployments can keep their explicit FLUX and Wan approvals.
@@ -37,7 +38,7 @@ export async function approvedPrice(id: ModelId, mode: Mode, reader?: Reader) {
   const maximum = integerSetting(prefix + "_MAX_MICROUSD");
   const credits = integerSetting(prefix + "_CREDITS");
   validateRevision(id,maximum,credits);
-  return { credits, maximum, version: `${new Date(asOf).toISOString()}/${id}/${maximum}/${credits}` };
+  return { credits, maximum, version: contractVersion(id,`${new Date(asOf).toISOString()}/${id}/${maximum}/${credits}`) };
 }
 
 export async function availableModels(mode: Mode) {

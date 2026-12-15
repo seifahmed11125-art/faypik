@@ -1,3 +1,4 @@
+import { executableRoute, providerRoute } from "./provider-route";
 import { readFile } from "node:fs/promises";
 import { models, type Mode, type ModelId } from "../generation";
 import { authorizeDispatch } from "./financial-guard";
@@ -13,6 +14,10 @@ const queue = "https://queue.fal.run";
 const providerId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function falBody(job: ProviderJob, reference?: string): Record<string, unknown> {
+  const {capabilities}=providerRoute("fal",job.model_id);
+  if(!(capabilities.ratios as readonly string[]).includes(job.ratio) ||
+    capabilities.reference!==Boolean(reference) || (job.seed!=null && !capabilities.seed) ||
+    (job.negative_prompt && !capabilities.negative)) throw new ProviderRejected("unsupported_configuration");
   if (job.model_id === "wan-22") {
     return {
       prompt: job.prompt,
@@ -28,6 +33,7 @@ export function falBody(job: ProviderJob, reference?: string): Record<string, un
   if (job.model_id === "aura-sr") {
     return { image_url: reference, upscale_factor: 4, overlapping_tiles: false, checkpoint: "v2" };
   }
+  if(job.model_id!=="flux-edit" && job.model_id!=="flux-schnell") throw new ProviderRejected("unsupported_configuration");
   const sizes = {
     "1:1": { width: 768, height: 768 },
     "16:9": { width: 1024, height: 576 },
@@ -70,9 +76,10 @@ export async function submitProvider(mode: Mode, job: ProviderJob): Promise<stri
   }
   if (mode === "sandbox") return job.id;
   if (!job.lease_token) throw new ProviderRejected("dispatch_blocked");
-  try { await authorizeDispatch(job.id,job.lease_token); }
-  catch { throw new ProviderRejected("dispatch_blocked"); }
-  const { data: result } = await fal(`/${models[job.model_id].endpoint}`, falBody(job, reference));
+  const route=executableRoute(job.model_id);
+  const payload=falBody(job,reference);
+  await authorizeDispatch(job.id,job.lease_token,job.model_id,job.ratio);
+  const { data: result } = await fal(`/${route.providerModel}`,payload);
   if (typeof result.request_id !== "string" || !providerId.test(result.request_id)) throw new Error("missing_provider_id");
   return result.request_id;
 }

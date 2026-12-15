@@ -111,7 +111,10 @@ export async function retryQuote(scope: Scope, mode: Mode, jobId: string) {
   }[]>`select q.model_id, q.project_id, q.prompt, q.ratio, q.reference_asset_id, q.seed, q.negative_prompt
     from private.generation_jobs j join private.generation_quotes q on q.id = j.quote_id
     where j.id = ${jobId} and j.workspace_id = ${scope.workspaceId} and j.mode = ${mode}
-      and q.author_id = ${scope.userId} and j.state in ('failed','canceled')`;
+      and q.author_id = ${scope.userId} and j.state in ('failed','canceled')
+      and (j.mode='sandbox' or (j.dispatch_authorized_at is null and j.provider_request_id is null
+        and j.provider_billable_units is null and j.verified_cost_microusd is null and (j.state='failed' or j.attempts=0))
+        or (j.cost_confirmer is not null and j.usage_verified_at>=j.finished_at and j.verified_cost_microusd=0))`;
   if (!previous) throw new Problem(409, "retry_unavailable");
   return quote(scope, mode, { modelId: previous.model_id, projectId: previous.project_id, prompt: previous.prompt,
     ratio: previous.ratio, referenceId: previous.reference_asset_id, referenceConsent: true, seed: previous.seed, negativePrompt: previous.negative_prompt });
@@ -197,7 +200,9 @@ export async function finish(jobId: string, terminal: "succeeded" | "failed" | "
       join private.generation_quotes q on q.id = j.quote_id
       where j.id = ${jobId} and ${options.lease
         ? tx`j.lease_token = ${options.lease} and j.state in ('submitting', 'queued', 'running')`
-        : tx`j.state = 'reserved' and j.workspace_id = ${options.scope?.workspaceId ?? null} and j.mode = ${options.mode ?? null}`}
+        : tx`j.state = 'reserved' and j.attempts=0 and j.lease_token is null and j.dispatch_authorized_at is null
+          and j.provider_request_id is null and j.provider_billable_units is null and j.workspace_id = ${options.scope?.workspaceId ?? null} and j.mode = ${options.mode ?? null}`}
+      and (${terminal} <> 'canceled' or j.state='reserved')
       for update of j
     `;
     if (!job) return false;

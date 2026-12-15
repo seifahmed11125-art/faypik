@@ -1,3 +1,4 @@
+import { pathToFileURL } from "node:url";
 import { loadEnvFile } from "node:process";
 import { setTimeout } from "node:timers/promises";
 import { mode } from "../lib/server/config";
@@ -85,8 +86,16 @@ async function processJob(mode: Mode, job: Claimed) {
   }
 }
 
+// One iteration is testable without loading credentials or starting the CLI.
+export async function processNextJob(currentMode:Mode) {
+  const job=await claim(currentMode);
+  if(!job) return false;
+  await processJob(currentMode,job);
+  return true;
+}
+
 async function run() {
-  try { loadEnvFile(".env.local"); } catch (error) {
+  try { if(process.env.NODE_ENV!=="test") loadEnvFile(".env.local"); } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
   const currentMode = mode();
@@ -99,9 +108,7 @@ async function run() {
   try {
     while (running) {
       try {
-        const job = await claim(currentMode);
-        if (job) await processJob(currentMode, job);
-        else await setTimeout(750);
+        if (!await processNextJob(currentMode)) await setTimeout(750);
       } catch (error) {
         reportError("generation-worker", error);
         await setTimeout(3000);
@@ -112,7 +119,7 @@ async function run() {
   }
 }
 
-void run().catch((error) => {
+if (process.argv[1] && pathToFileURL(process.argv[1]).href===import.meta.url) void run().catch((error) => {
   console.error(error instanceof Error ? error.message : "Generation worker failed");
   process.exitCode = 1;
 });
