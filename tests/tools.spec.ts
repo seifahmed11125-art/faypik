@@ -22,7 +22,8 @@ test("free tools stay local and planned tools have no launch action",async({page
   await page.goto("/en/tools");
   await page.getByRole("link",{name:/Explore free tools/}).click();
   await expect(page.locator(".tg-grid a")).toHaveCount(2);
-  await expect(page.locator(".tg-road")).toContainText("MODNet");
+  await expect(page.locator(".tg-road")).toContainText("Swin2SR");
+  await expect(page.locator(".portrait-link")).toContainText("MODNet");
   await expect(page.locator(".tg-road a,.tg-road button")).toHaveCount(0);
   await expect(page.locator(".tg-grid a").last()).toHaveAttribute("href","/en/image-tools");
   await page.getByRole("link",{name:"Planned",exact:true}).click();

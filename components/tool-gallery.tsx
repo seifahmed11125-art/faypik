@@ -3,14 +3,18 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { ArrowLeft, ArrowUpRight, Box, Camera, Clapperboard, Crop, Expand, Fingerprint, Frame, ImagePlus, Layers, Maximize, Move, Pencil, Palette, Paintbrush, ScanLine, Search, Sun, WandSparkles } from "lucide-react";
 import { models, type ModelId } from "../lib/generation";
 import { modelCredits } from "../lib/pricing";
 import { modelTrack } from "../lib/selector";
 import { href, pick, type Locale } from "../lib/routes";
 import { Generation } from "./generation";
+import { Portrait } from "./portrait";
 import "./tool-gallery.css";
+
+const subscribe = () => () => {};
+const localPreview = () => ["localhost","127.0.0.1","[::1]"].includes(location.hostname);
 
 type Copy = [string,string];
 const groups={
@@ -102,6 +106,8 @@ export function ToolGallery({locale}:{locale:Locale}) {
   const t=(en:string,ar:string)=>pick(locale,en,ar);
   const query=useSearchParams();
   const [search,setSearch]=useState("");
+  const local=useSyncExternalStore(subscribe,localPreview,()=>false);
+  if(local && query.get("model")==="modnet") return <Portrait locale={locale}/>;
   const section=query.get("section");
   const filter:Filter=section && Object.hasOwn(filters,section)?section as Filter:"all";
   const active=tools.find(tool=>"model" in tool && models[tool.model].reference && tool.model===query.get("model"));
@@ -114,11 +120,13 @@ export function ToolGallery({locale}:{locale:Locale}) {
 
   const term=search.trim().toLowerCase();
   const featured=filter==="all"&&!term;
-  const matches=candidates.filter(row=>row.join(" ").toLowerCase().includes(term));
+  const matches=candidates.filter(row=>(!local || row[0]!=="MODNet") && row.join(" ").toLowerCase().includes(term));
   const results=(featured?tools:[...features,...tools]).filter(tool=>
     (filter==="all"||category(tool)===filter||tool.groups.some(group=>group===filter)) &&
     [...tool.name,...tool.detail,"model" in tool?models[tool.model].label:"", "local" in tool?"free local":""].join(" ").toLowerCase().includes(term));
   const free=filter==="free";
+  const portrait=local && (free || (term!=="" && ["all","photo","editing","image"].includes(filter))) &&
+    "modnet portrait background removal cutout free عزل الأشخاص إزالة خلفية الصور الشخصية".includes(term);
   return <div className="tg">
     <div className="tg-head">
       <h1>{free?t("FREE AI models & tools","نماذج وأدوات مجانية"):t("Creative tools","أدوات الإبداع")}</h1>
@@ -134,13 +142,16 @@ export function ToolGallery({locale}:{locale:Locale}) {
         aria-label={key==="free"?t("Explore free tools","استكشف الأدوات المجانية"):undefined}
         onClick={()=>setSearch("")} href={href(locale,"tools",key==="all"?undefined:{section:key})}>{t(copy[0],copy[1])}</Link>)}
     </nav>
-    <h2 className="tg-heading">{free?t("Local tools","أدوات محلية"):t("Tool library","مكتبة الأدوات")} · {results.length}</h2>
-    <p className="tg-caption">{free?t("No upload, credits or model download needed.","دون رفع أو رصيد أو تنزيل نماذج."):t("Illustrative artwork. Sandbox uses samples. Paid generation requires live access and a server quote.","صور توضيحية. الاختبار يستخدم عينات. التوليد المدفوع يتطلب تفعيلًا وسعرًا من الخادم.")}</p>
+    <h2 className="tg-heading">{free?t("Local tools","أدوات محلية"):t("Tool library","مكتبة الأدوات")} · {results.length+Number(portrait)}</h2>
+    <p className="tg-caption">{free?t("Processed on your device. No uploads or credits.","معالجة على جهازك دون رفع الصور أو استهلاك الرصيد."):t("Illustrative artwork. Sandbox uses samples. Paid generation requires live access and a server quote.","صور توضيحية. الاختبار يستخدم عينات. التوليد المدفوع يتطلب تفعيلًا وسعرًا من الخادم.")}</p>
+    {portrait && <Link className="portrait-link" href={href(locale,"tools",{model:"modnet"})}><ScanLine/>
+      <span>{t("Portrait background removal","إزالة خلفية الصور الشخصية")} · MODNet
+        <small>{t("Local experiment · 37 MB on first run · 0 credits","تجربة محلية · ٣٧ ميغابايت عند أول تشغيل · بلا رصيد")}</small></span><ArrowUpRight/></Link>}
     <div className="tg-grid">{results.map(tool=><ToolCard key={tool.name[0]} tool={tool} locale={locale}/>)}</div>
-    {!results.length && !(free && matches.length) && <p role="status" className="empty">{t("No tools match this search.","لا توجد أدوات مطابقة.")} <button className="button secondary" onClick={()=>setSearch("")}>{t("Clear search","مسح البحث")}</button></p>}
+    {!portrait && !results.length && !(free && matches.length) && <p role="status" className="empty">{t("No tools match this search.","لا توجد أدوات مطابقة.")} <button className="button secondary" onClick={()=>setSearch("")}>{t("Clear search","مسح البحث")}</button></p>}
     {free && matches.length>0 && <section className="tg-road">
       <h2>{t("On-device AI · planned","ذكاء اصطناعي على الجهاز · مخطط")}</h2>
-      <p>{t("No models installed by Filuma. These candidates would need a one-time download and a device check. Sizes exclude runtime memory. No cloud fallback.","لم تثبّت فيلوما أي نماذج. تتطلب هذه الخيارات تنزيلًا أوليًا وفحص توافق الجهاز. الأحجام لا تشمل ذاكرة التشغيل. لا يوجد تحويل تلقائي للسحابة.")}</p>
+      <p>{t("These candidates would need a one-time download and a device check. Sizes exclude runtime memory. No cloud fallback.","تتطلب هذه الخيارات تنزيلًا أوليًا وفحص توافق الجهاز. الأحجام لا تشمل ذاكرة التشغيل. لا يوجد تحويل تلقائي للسحابة.")}</p>
       {matches.map(([name,en,ar,size,license])=><div key={name}><strong>{name}</strong><span>{t(en,ar)}</span><bdi>≈ {size}</bdi><small>{license}</small></div>)}
     </section>}
   </div>;

@@ -55,3 +55,4 @@ dumps/
 /coverage/
 .turbo/
 .vercel/
+/public/modnet-assets/

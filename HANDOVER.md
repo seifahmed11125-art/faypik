@@ -1,5 +1,11 @@
 # Filuma — HANDOVER
 
+## Milestone 5A · Local portrait removal · 15 December 2026
+
+See [setup, licensing, measurements and limitations](docs/modnet.md). Loopback-only Free Tools experiment, full-precision MODNet. The smaller model lost clothing and props. No binaries or portraits in Git. Public release remains blocked on conversion provenance, redistribution review and broader device and portrait testing.
+
+Changed the tool gallery, portrait component and CSS, single-use public worker, worker CSP, setup script, ignore rules and Playwright coverage. No changes to accounts, payments, plans, grants or cloud inference. Local lint, typecheck, production build and all 16 Chrome cases across portrait, isolation, tools and Canvas passed with assets provisioned. Identity transitions use mocks. Real Supabase verification remains outstanding.
+
 ## Milestone 4B · Provider readiness and financial safety · 15 December 2026
 
 **Local schema change.** Migration `20261223000000_provider_exposure.sql` was exercised only in disposable PostgreSQL. No remote changes. Before an authorized upgrade pause submissions, stop old workers, back up and reconcile outstanding jobs, apply the migration and switch API and workers together. Existing unversioned live quotes need fresh approval. The backfill conservatively marks historic claims, request IDs and ambiguous terminal jobs. Investigate legacy rows before reopening generation. Never clear an unknown liability merely because the request ID is missing.
