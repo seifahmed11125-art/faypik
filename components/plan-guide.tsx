@@ -35,8 +35,9 @@ export function PriceGuide({fx,locale,offers,environment,loading}:{
   const [planId,setPlanId]=useState("starter");
   function volume(n:number) {
     const {images,clips}=budgetSplit(n);
-    return t(`≈ ${fmt(images)} images or ${fmt(clips)} clips`,`≈ ${fmt(images)} صورة أو ${fmt(clips)} مقطع`);
+    return t(`≈ ${fmt(images)} images or ${fmt(clips)} clips`,`نحو ${fmt(images)} صورة أو ${fmt(clips)} ${clips<=10?"مقاطع":"مقطعًا"}`);
   }
+  const basis=<>{t("Illustrative volumes for the full balance using","تقديرات لاستخدام الرصيد كاملًا مع")} <bdi>FLUX.1 Schnell (1 MP)</bdi> {t("or","أو")} <bdi>Wan 2.2 (480p · 81 {t("frames","إطارًا")} · 5s)</bdi>. {t("Actual output varies by settings and daily limits.","يختلف عدد النتائج حسب الإعدادات وطلبات التوليد يوميًا.")}</>;
   const rows:Comparison[]=[
     {label:t("Monthly credits","الرصيد الشهري"),value:p=>fmt(p.credits)},
     {label:t("Daily job limit","الحد اليومي للطلبات"),value:p=>fmt(p.dailyJobs)},
@@ -47,7 +48,7 @@ export function PriceGuide({fx,locale,offers,environment,loading}:{
     {label:t("Commercial use*","الاستخدام التجاري*"),value:p=>p.commercial?t("Yes","نعم"):"—"},
   ];
   const faq=[
-    [t("Can I pay today?","هل يمكنني الدفع الآن؟"),t("Checkout is closed. No payment method or automatic renewal is active here. EGP figures use a historical rate rounded up to whole pounds. Payment requires a fresh, verified server quote with fees and taxes.","الدفع مغلق ولا توجد وسيلة دفع أو عملية تجديد تلقائي مفعّلة هنا. المبالغ بالجنيه مبنية على سعر تاريخي ومقرّبة لأعلى لأقرب جنيه. يتطلب الدفع عرضًا حديثًا موثّقًا من الخادم يشمل الرسوم والضرائب.")],
+    [t("Can I pay today?","هل يمكنني الدفع الآن؟"),t("Checkout is closed. No payment method or automatic renewal is active here. EGP figures use a historical rate rounded up to whole pounds. Payment requires a fresh, verified server quote with fees and taxes.","الدفع غير متاح حاليًا ولا توجد وسيلة دفع أو عملية تجديد تلقائي مفعّلة هنا. المبالغ بالجنيه مبنية على سعر تاريخي ومقرّبة لأعلى لأقرب جنيه. يتطلب الدفع عرضًا حديثًا موثّقًا من الخادم يشمل الرسوم والضرائب.")],
     [t("Do unused credits expire?","هل تنتهي صلاحية الرصيد؟"),t("Balances currently carry forward without automatic expiry or a monthly reset. Paid features require an active subscription. Launch terms may change.","ينتقل الرصيد حاليًا دون انتهاء تلقائي أو تصفير شهري. تتطلب المزايا المدفوعة اشتراكًا ساريًا وقد تتغير الشروط عند الإطلاق.")],
     [t("How do welcome credits work?","كيف يعمل الرصيد الترحيبي؟"),t("Grants and redemption are paused. The one-time offer requires verification and separate approval. Only eligible presets qualify for up to three images or one silent two-second clip, within the balance and spending limits.","المنح والاستخدام متوقفان. يتطلب العرض لمرة واحدة التحقق وموافقة مستقلة. يقتصر على إعدادات مؤهلة لثلاث صور كحد أقصى أو مقطع صامت لثانيتين ضمن الرصيد وحدود الإنفاق.")],
     [t("Does a higher plan change output quality?","هل تزيد الجودة مع الباقة الأعلى؟"),t("All paid plans share approved models, settings and credit rates. Choose by volume and how many jobs you need to run together.","تتساوى الباقات المدفوعة في النماذج المعتمدة والإعدادات وأسعار العمليات. اختر حسب حجم العمل وعدد الطلبات المتزامنة.")],
@@ -56,7 +57,7 @@ export function PriceGuide({fx,locale,offers,environment,loading}:{
     <header>
       <small><LockKeyhole size={14}/>{loading?t("Checking availability…","جارٍ التحقق…"):environment==="test"?t("Payment test mode","وضع اختبار الدفع"):environment && offers.length?t("Monthly plans","باقات شهرية"):t("Pricing preview · checkout closed","معاينة الأسعار · الدفع مغلق")}</small>
       <h1>{t("Plans & credits","الباقات والأرصدة")}</h1>
-      <p>{t("Choose your monthly volume. Every paid plan shares the same approved models, quality and credit rates.","اختر حجم عملك الشهري. جميع الباقات المدفوعة تقدّم نفس النماذج المعتمدة والجودة وأسعار العمليات.")}</p>
+      <p>{t("Choose your monthly volume. Every paid plan shares the same approved models, quality and credit rates.","اختر الباقة التي تناسب استخدامك الشهري. تتساوى الباقات المدفوعة في النماذج المعتمدة وجودة النتائج وتكلفة كل عملية.")}</p>
     </header>
     <div className="pg-bar">
       <nav><a href="#calculator">{t("Credit calculator","حاسبة الرصيد")} ↓</a><a href="#compare">{t("Compare plans","مقارنة الباقات")} ↓</a><a href="#packs">{t("Credit packs","باقات الرصيد")} ↓</a></nav>
@@ -74,45 +75,54 @@ export function PriceGuide({fx,locale,offers,environment,loading}:{
         <h2>{name}</h2>
         <p>{t(...p.audience)}</p>
         <div className="pg-price"><bdi>{price}</bdi> <span>{t("/ mo","شهريًا")}</span>
-          <small><bdi>{alt}</bdi> · {currency==="USD"?t("historical","تاريخي"):t("USD base · historical EGP","الأساس بالدولار · جنيه تاريخي")}</small>
+          <small><bdi>{alt}</bdi> · {currency==="USD"?t("Illustrative estimate","تقدير استرشادي"):t("EGP is illustrative","السعر بالجنيه استرشادي")}</small>
         </div>
         <strong>{fmt(p.credits)} {t("credits / month","رصيد شهريًا")}</strong>
         <p>{volume(p.credits)}</p>
         <ul>
-          <li><Check/>{t(`${fmt(p.dailyJobs)} jobs per day`,`${fmt(p.dailyJobs)} طلب يوميًا`)}</li>
-          <li><Check/>{t(p.parallel===1?"One job at a time":`${p.parallel} concurrent jobs`,p.parallel===1?"طلب واحد في كل مرة":`${fmt(p.parallel)} طلبات متزامنة`)}</li>
+          <li><Check/>{t(`${fmt(p.dailyJobs)} jobs per day`,`الحد اليومي: ${fmt(p.dailyJobs)} طلبًا`)}</li>
+          <li><Check/>{t(p.parallel===1?"One job at a time":`${p.parallel} concurrent jobs`,p.parallel===1?"طلب واحد في كل مرة":p.parallel===2?"طلبان متزامنان":`${fmt(p.parallel)} طلبات متزامنة`)}</li>
           <li><Check/>{t("Commercial use*","استخدام تجاري*")}</li>
         </ul>
-        <a className="pg-action" href="#planner" onClick={()=>setPlanId(p.id)}>{t(`Calculate ${name}`,`احسب باقة ${name}`)} <ArrowDown size={16}/></a>
+        <a className="pg-action" aria-label={t(`Estimate your usage · ${name}`,`احسب استهلاكك · ${name}`)} href="#planner" onClick={()=>setPlanId(p.id)}>{t("Estimate your usage","احسب استهلاكك")} <ArrowDown size={16}/></a>
         {offer && <Link href={href(locale,"billing",{offer:offer.id})}>{t("Review subscription","راجع الاشتراك")}</Link>}
       </article>;
     })}</div>
-    <p className="pg-note">{t("Volume estimates use FLUX.1 Schnell or a 5s Wan 2.2 preset before daily limits. *Commercial use requires input rights and compliance with provider terms.","التقديرات قبل الحدود اليومية وباستخدام FLUX.1 Schnell أو Wan 2.2 لخمس ثوانٍ. *الاستخدام التجاري يتطلب حقوق المدخلات والالتزام بشروط المزوّد.")}</p>
+    <p className="pg-note">{basis}<br/>{t("*Commercial use requires input rights and compliance with provider terms.","*يتطلب الاستخدام التجاري امتلاك حقوق المدخلات والالتزام بشروط المزوّد.")}</p>
     <section className="pg-local">
-      <h2><Layers/>{t(...free.name)}</h2>
-      <div><strong>{t("Browser tools · 0 credits","أدوات المتصفح · دون رصيد")}</strong>
-        <p>{fmt(free.welcomeCredits)} {t("one-time welcome credits · paused","رصيد ترحيبي لمرة واحدة · متوقف")}</p></div>
-      <Link href={href(locale,"canvas")}>{t("Creative Canvas","لوحة التصميم")} ↗</Link>
-      <Link href={href(locale,"image-tools")}>{t("Image tools","أدوات الصور")} ↗</Link>
-      <a href="#planner" onClick={()=>setPlanId("free")}>{t("Calculate Free","احسب الباقة المجانية")} ↓</a>
+      <div>
+        <h2><Layers/>{t(...free.name)}</h2>
+        <strong>{t("Browser tools · 0 credits","أدوات مجانية تعمل داخل المتصفح")}</strong>
+        <div className="pg-links">
+          <Link href={href(locale,"canvas")}>{t("Creative Canvas","لوحة التصميم")} ↗</Link>
+          <Link href={href(locale,"image-tools")}>{t("Image tools","أدوات الصور")} ↗</Link>
+        </div>
+      </div>
+      <div>
+        <strong>{fmt(free.welcomeCredits)} {t("one-time welcome credits · paused","رصيدًا ترحيبيًا لمرة واحدة · العرض متوقف")}</strong>
+        <p>{t("Grants and free cloud generation are unavailable.","لا يتوفر حاليًا رصيد ترحيبي أو توليد سحابي مجاني.")}</p>
+        <a href="#planner" onClick={()=>setPlanId("free")}>{t("Simulate welcome credits","احسب استهلاك الرصيد الترحيبي")} ↓</a>
+      </div>
     </section>
     <div id="planner"><BudgetPlanner key={planId==="free"?"trial":"paid"} locale={locale} planId={planId} setPlanId={setPlanId}/></div>
     <section id="compare" className="pg-section">
-      <h2>{t("Compare plans","مقارنة الباقات")}</h2>
+      <h2 id="compare-title">{t("Compare plans","مقارنة الباقات")}</h2>
+      <p className="pg-scroll-tip">{t("Scroll sideways to compare all four plans.","مرّر الجدول أفقيًا لمقارنة الباقات الأربع.")}</p>
+      <div className="pg-scroll" role="region" tabIndex={0} aria-labelledby="compare-title">
       <table><thead><tr><th scope="col">{t("Monthly USD","شهريًا بالدولار")}</th>{paid.map(p=><th scope="col" key={p.id}>{t(...p.name)}<small dir="ltr">${p.usd}</small></th>)}</tr></thead>
         <tbody>{rows.map(row=><tr key={row.label}><th scope="row">{row.label}</th>{paid.map(p=><td key={p.id}>{row.value(p)}</td>)}</tr>)}</tbody>
-      </table>
+      </table></div>
       <p className="pg-note">{t("*Provider terms and rights to your inputs apply.","*تسري شروط المزوّد وحقوق استخدام المدخلات.")}</p>
     </section>
     <section className="pg-section" id="packs">
       <h2><CircleDollarSign/>{t("Credit packs","باقات الرصيد")}</h2>
       <p>{t("One-time top-ups · Preview only. Purchases are closed.","شحن لمرة واحدة · للمعاينة فقط. الشراء مغلق.")}</p>
       <div className="pg-packs">{creditPacks.map(pack=><article key={pack.credits}>
-        <h3>{t(pack.name[0],pack.name[1])}</h3>
+        <h3>{t(pack.name[0],`${fmt(pack.credits)} رصيد`)}</h3>
         <strong>{dualPrice(fx,"pack-"+pack.credits,pack.usd,currency,locale).map((label,i)=><bdi key={label}>{i?" · ":""}{label}</bdi>)}</strong>
         <p>{volume(pack.credits)}</p>
       </article>)}</div>
-      <p className="pg-note"><FxNotice fx={fx} locale={locale}/></p>
+      <p className="pg-note">{basis}<br/><FxNotice fx={fx} locale={locale}/></p>
     </section>
     <section className="pg-section pg-faq">
       <h2>{t("Frequently asked questions","أسئلة شائعة")}</h2>

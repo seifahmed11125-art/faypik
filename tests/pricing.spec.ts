@@ -1,9 +1,10 @@
 import { expect, test } from "@playwright/test";
+import { plans } from "../lib/pricing";
 import { estimate } from "../lib/selector";
 
 test("pricing calculator uses plan balances and fixed cloud presets",async({page})=>{
   await page.goto("/en/pricing");
-  await page.getByRole("link",{name:"Calculate Free"}).click();
+  await page.getByRole("link",{name:"Simulate welcome credits"}).click();
   const panel=page.locator("#calculator");
   await panel.getByLabel("Cloud model").selectOption("wan-22");
   await panel.getByLabel("Total outputs").fill("3");
@@ -119,5 +120,48 @@ test("sticky Studio actions leave focused mobile controls reachable in both dire
     await select.click({trial:true,timeout:3000});
     await expect(page.locator(".studio-submit")).toBeInViewport();
     await page.setViewportSize({width:390,height:680});
+  }
+});
+
+test("plan volumes match the two reference simulations and CTAs select the plan",async({page,request})=>{
+  await page.goto("/en/pricing");
+  const rate=async(id:string,resolution:string,seconds:number)=>{
+    const response=await request.post("/api/estimates",{data:{id,resolution,seconds,quality:"standard",references:0,count:1,audio:false,trial:false}});
+    expect(response.ok()).toBeTruthy();
+    const result=await response.json();
+    expect(result.simulation).toBe(true);
+    return result.each as number;
+  };
+  const image=await rate("flux-schnell","1 MP",0);
+  const video=await rate("wan-preset","480p",5);
+  await expect(page.locator(".pg-total h3")).toBeVisible();
+  for(const plan of plans.filter(p=>p.usd)){
+    const card=page.locator('[data-plan="'+plan.id+'"]');
+    const volume=(each:number)=>Math.floor(plan.credits/each).toLocaleString("en");
+    await expect(card).toContainText(`≈ ${volume(image)} images or ${volume(video)} clips`);
+    await expect(card).toContainText("Illustrative estimate");
+    await card.getByRole("link",{name:/Estimate your usage/}).click();
+    await expect(page.getByLabel("Credit source")).toHaveValue(plan.id);
+  }
+});
+
+for(const locale of ["en","ar"]) test("mobile pricing scrolls only the comparison in "+locale,async({page})=>{
+  await page.setViewportSize({width:360,height:780});
+  await page.goto("/"+locale+"/pricing");
+  const region=page.locator(".pg-scroll");
+  await region.focus();
+  const first=region.locator("thead th").first();
+  const left=await first.evaluate(el=>el.getBoundingClientRect().left);
+  expect(await first.evaluate(el=>parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(14);
+  await region.press(locale==="ar"?"ArrowLeft":"ArrowRight");
+  await expect.poll(()=>region.evaluate(el=>Math.abs(el.scrollLeft))).toBeGreaterThan(0);
+  await region.evaluate(el=>el.scrollLeft=el.scrollWidth*(getComputedStyle(el).direction==="rtl"?-1:1));
+  expect(await first.evaluate(el=>el.getBoundingClientRect().left)).toBeCloseTo(left,0);
+  await expect(region.locator("thead th").last()).toBeInViewport();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(360);
+  if(locale==="ar"){
+    await page.locator("#calculator select[dir=ltr]").selectOption("veo-fast");
+    await expect(page.locator(".pg-total h3")).toContainText("172 رصيدًا");
+    await expect(page.locator(".pg-total")).toContainText("الحد اليومي: 30 طلبًا");
   }
 });

@@ -82,7 +82,7 @@ export function BudgetPlanner({locale,planId,setPlanId}:{locale:Locale;planId:st
   return <section id="calculator" className="pg-calc" aria-labelledby="calc-title" tabIndex={-1}>
     <div>
       <h2 id="calc-title"><Calculator size={22}/>{t("Credit calculator","حاسبة الرصيد")}</h2>
-      <p>{t("Simulate up to four jobs. No generation or charge.","محاكاة حتى أربعة طلبات دون خصم أو توليد.")}</p>
+      <p>{t("Simulate up to four jobs. No generation or charge.","احسب تكلفة ما يصل إلى أربعة طلبات توليد، لكل طلب نتيجة واحدة. لا يُخصم أي رصيد.")}</p>
       <div className="pg-fields">
         <label>{t("Credit source","مصدر الرصيد")}
           <select value={planId} onChange={e=>setPlanId(e.target.value)}>
@@ -105,7 +105,7 @@ export function BudgetPlanner({locale,planId,setPlanId}:{locale:Locale;planId:st
               <option value="standard">{t("Standard","قياسي")}</option>
               <option disabled={current.quality==="HDR" && resolution==="720p"}>{current.quality}</option>
             </select></label>}
-            {duration>0 && <label>{t("Seconds","الثواني")}<select value={duration} onChange={e=>setDuration(Number(e.target.value))}>
+            {duration>0 && <label>{t("Seconds","المدة بالثواني")}<select value={duration} onChange={e=>setDuration(Number(e.target.value))}>
               {current.seconds.map(s=><option key={s}>{s}</option>)}
             </select></label>}
             {current.audio && <label>{t("Audio","الصوت")}<select value={Number(audio)} onChange={e=>setAudio(e.target.value==="1")}>
@@ -115,22 +115,23 @@ export function BudgetPlanner({locale,planId,setPlanId}:{locale:Locale;planId:st
               {Array.from({length:current.refs[1]-current.refs[0]+1},(_,i)=><option key={i}>{current.refs[0]+i}</option>)}
             </select></label>}
           </>}
-          <label>{t("Total outputs","عدد النتائج")}<input type="number" min="1" max={trial?(model==="wan-22"?1:3):4} value={outputs} onChange={e=>setOutputs(e.target.value)}/></label>
+          <label>{t("Total outputs","عدد النتائج المطلوبة")}<input type="number" min="1" max={trial?(model==="wan-22"?1:3):4} value={outputs} onChange={e=>setOutputs(e.target.value)}/></label>
         </>}
       </div>
       {current && <strong className="pg-status">{status}</strong>}
       {trial?<><p>{t("Paused · One reviewed grant. Up to three eligible images or one silent 2-second clip. No renewal.","متوقف · منحة واحدة بعد المراجعة. حتى ثلاث صور مؤهلة أو مقطع صامت لثانيتين دون تجديد.")}</p>
         {samples.map(([en,ar,p,a])=><details key={en}><summary>{t(en,ar)}</summary><p>{t(p,a)}</p></details>)}
-      </>:<p>{t("Pin a rate and change the model or settings to compare costs. Sandbox rates are separate.","ثبّت السعر وغيّر النموذج أو الإعدادات للمقارنة. للاختبار تسعير مستقل.")}</p>}
+      </>:<p>{t("Pin a rate and change the model or settings to compare costs. Sandbox rates are separate.","ثبّت التقدير ثم غيّر النموذج أو الإعدادات للمقارنة. تختلف أسعار بيئة الاختبار.")}</p>}
     </div>
     <div className="pg-total" aria-live="polite">
       {error==="catalogue" || (key && error===key)?<p role="alert">{t("Estimate unavailable. Check settings.","التقدير غير متاح. تحقق من الإعدادات.")}</p>:
-      !valid?<p role="alert">{t("Check the whole-number balance and output limit.","تحقق من الرصيد الصحيح وحد النتائج.")}</p>:result?<>
-        <small>{t("Estimated spend","الاستهلاك التقديري")} · <bdi>{fmt(result.each)} × {fmt(count)}</bdi></small>
-        <h3>{fmt(result.credits)} <span>{t("credits","رصيد")}</span></h3>
+      !valid?<p role="alert">{t("Check the whole-number balance and output limit.","أدخل رصيدًا صحيحًا وعدد نتائج ضمن الحد المسموح.")}</p>:result?<>
+        <small>{t("Estimated spend","الاستهلاك التقديري")}</small>
+        <small>{t("Credits per output × outputs","تكلفة النتيجة × عدد النتائج")} · <bdi dir="ltr">{fmt(result.each)} × {fmt(count)}</bdi></small>
+        <h3>{fmt(result.credits)} <span>{t("credits",result.credits%100===0?"رصيد":result.credits>=3 && result.credits<=10?"أرصدة":"رصيدًا")}</span></h3>
         <progress value={Math.min(result.credits,budget)} max={budget||1} aria-label={t("Budget used","الرصيد المستخدم")}/>
-        <strong className={left<0?"pg-gap":""}>{left<0?t(`Short by ${fmt(-left)} credits`,`ينقصك ${fmt(-left)} رصيد`):t(`${fmt(left)} credits left`,`المتبقي ${fmt(left)} رصيد`)}</strong>
-        {!trial && <p>{t(`Up to ${fmt(Math.floor(budget/result.each))} outputs on this balance`,`حتى ${fmt(Math.floor(budget/result.each))} نتيجة بهذا الرصيد`)}{plan && t(` · ${plan.dailyJobs} jobs/day`,` · ${plan.dailyJobs} طلب يوميًا`)}</p>}
+        <strong className={left<0?"pg-gap":""}>{left<0?t(`Short by ${fmt(-left)} credits`,`العجز في الرصيد: ${fmt(-left)}`):t(`${fmt(left)} credits left`,`الرصيد المتبقي: ${fmt(left)}`)}</strong>
+        {!trial && <p>{t(`Up to ${fmt(Math.floor(budget/result.each))} outputs on this balance`,`عدد النتائج التقديري بهذا الرصيد: ${fmt(Math.floor(budget/result.each))}`)}{plan && <><br/>{t(`Daily limit: ${fmt(plan.dailyJobs)} generation requests`,`الحد اليومي: ${fmt(plan.dailyJobs)} طلبًا`)}</>}</p>}
       </>:<p>{t("Calculating…","جارٍ الحساب…")}</p>}
       {!trial && snapshot && <button className="pg-action" onClick={()=>pin(pinned?undefined:snapshot)}>
         {pinned?t("Clear comparison","مسح المقارنة"):t("Pin for comparison","ثبّت للمقارنة")}

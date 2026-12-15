@@ -37,7 +37,21 @@
 .pg .pg-action {justify-content:center;background:#ffffff10;border:none;color:var(--ink);width:100%;font-size:.92rem;font-weight:620;margin-top:auto;min-height:44px;border-radius:12px;padding:9px}
 .pg [data-plan=creator] .pg-action,.pg .pg-action:hover {background:#d2bcff;color:#1a1029}
 .pg-local {gap:20px;background:linear-gradient(108deg,#192830,#171922 60%);font-size:.91rem}
-.pg-local div {margin-inline-end:auto}
+.pg-local {display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.pg-local>div {display:grid;gap:8px}
+.pg-local>div+div {border-inline-start:1px solid #ffffff29;padding-inline-start:24px}
+.pg-local>div+div strong {color:#dfd5fa}
+.pg-links {display:flex;flex-wrap:wrap;gap:16px}
+.pg-local a {width:fit-content;padding-block:4px}
+.pg-scroll-tip {display:none}
+.pg-scroll {max-width:100%;overflow-x:auto;overscroll-behavior-inline:contain}
+.pg-scroll:focus-visible {outline:2px solid var(--cyan);outline-offset:3px}
+.pg:lang(ar) {line-height:1.65}
+.pg:lang(ar) :is(p,li,strong,small,th,td) {letter-spacing:normal;text-wrap:pretty}
+.pg:lang(ar) :is(.pg-note,.pg-fx,.pg-fields label,.pg-plans li,.pg-total small) {font-size:.93rem}
+.pg:lang(ar) header small {letter-spacing:normal}
+.pg:lang(ar) .pg-plans p {font-size:.94rem}
+.pg-total small {color:#dedaf1}
 .pg-local h2 {color:var(--cyan);font-size:1.25rem}
 .pg :is(section,#planner) {scroll-margin-top:24px}
 .pg-section,#planner {margin-top:clamp(38px,5cqw,76px)}
@@ -85,8 +99,16 @@
  .pg-local,.pg nav {gap:12px;font-size:.85rem}
  .pg-switch {margin:auto}
  .pg nav {width:100%;justify-content:center}
- .pg table {font-size:.81rem}
- .pg :is(td,th) {padding:12px 2px;overflow-wrap:anywhere}
+ .pg .pg-scroll-tip {display:block;margin-bottom:12px}
+ .pg table {min-width:616px;font-size:.95rem}
+ .pg :is(td,th) {padding:14px 6px}
+ .pg th:first-child {position:sticky;inset-inline-start:0;z-index:1;width:132px;background:#191a26;color:#eeeef9;border-inline-end:1px solid #333445}
+ .pg-local {grid-template-columns:minmax(0,1fr)}
+ .pg-local>div+div {padding:16px 0 0;border-inline-start:none;border-top:1px solid #ffffff29}
+ .pg-local a {display:inline-flex;align-items:center;min-height:40px;font-size:.94rem}
+ .pg-total {gap:10px}
+ .pg .pg-fx {text-align:start;color:#cdcde0}
+ .pg-plans .pg-action {min-height:46px}
  .pg-fields {gap:10px}
  .pg-fields label:first-child:has(+label select[dir=ltr]), .pg-fields label:has(select[dir=ltr]) {grid-column:1/-1}
  .pg-versus {font-size:.85rem}
@@ -99,9 +121,8 @@
  .pg-plans h2+p {min-height:0;margin-top:4px}
  .pg-plans ul {display:flex;flex-wrap:wrap;gap:6px 14px;margin-block:12px;padding-top:12px;font-size:.83rem}
  .pg-price {margin-block:12px}
- .pg :is(td,th) {font-size:clamp(.69rem,3.25cqw,.8rem)}
- .pg th:first-child {width:23%}
- .pg-fx {text-align:center}
+ .pg-plans article {padding:20px}
+ .pg-plans li {font-size:.89rem}
 }
 @media (prefers-reduced-motion:no-preference) {
  .pg-emblem {transition:transform .4s}
