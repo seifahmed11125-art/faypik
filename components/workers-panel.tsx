@@ -1,5 +1,6 @@
 "use client";
 
+import { scopedFetch, useBrowserScope } from "./browser-scope";
 import Image from "next/image";
 import { Download, Zap } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -14,6 +15,7 @@ const path="/api/generation/workers";
 export function WorkersPanel({locale,prompt,compatible}:{
   locale:Locale;prompt:string;compatible:boolean;
 }) {
+  const scope=useBrowserScope();
   const t=(en:string,ar:string)=>pick(locale,en,ar);
   const [access,setAccess]=useState<{operator:boolean;quote?:Permit;error?:string}>();
   const [pending,setPending]=useState(false);
@@ -22,11 +24,11 @@ export function WorkersPanel({locale,prompt,compatible}:{
   const sent=useRef(false);
   useEffect(()=>{
     const ac=new AbortController();
-    fetch(path,{cache:"no-store",signal:ac.signal}).then(async response=>{
+    scopedFetch(scope,path,{cache:"no-store",signal:ac.signal}).then(async response=>{
       if (response.ok) setAccess(await response.json());
     }).catch(()=>{ /* Never expose operator controls if authorization is unavailable. */ });
     return ()=>ac.abort();
-  },[]);
+  },[scope]);
   if (!access?.operator) return null;
   const quote=access.quote;
   const valid=compatible && prompt.trim().length>0 && prompt.trim().length<=1800;
@@ -45,7 +47,7 @@ export function WorkersPanel({locale,prompt,compatible}:{
     sent.current=true;
     setPending(true);
     try {
-      const response=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},
+      const response=await scopedFetch(scope,path,{method:"POST",headers:{"Content-Type":"application/json"},
         body:JSON.stringify({prompt:prompt.trim(),permit:quote.id})});
       const data=await response.json();
       if (!response.ok || !data.asset) setFailure(data.error||"unavailable");

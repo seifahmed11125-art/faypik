@@ -1,5 +1,6 @@
 "use client";
 
+import { useBrowserScope } from "./browser-scope";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
@@ -17,6 +18,7 @@ export function CanvasEditor({locale}:{locale:Locale}) {
   const t=(en:string,ar:string)=>pick(locale,en,ar);
   const {kit,media}=useBrandKit();
   const query=useSearchParams();
+  const scope=useBrowserScope();
   const requested=query.get("design");
   const [doc,setDoc]=useState<Design>({id:"",name:"",width:1080,height:1080,background:"#181a29",layers:[]});
   const [names,setNames]=useState<{id:string;name:string}[]>([]);
@@ -48,13 +50,13 @@ export function CanvasEditor({locale}:{locale:Locale}) {
   },[replace]);
   useEffect(()=>{
     let canceled=false;
-    designNames().then(rows=>{if(!canceled)setNames(rows);}).catch(()=>tell(storageError));
-    if(requested) loadDesign(requested).then(item=>{
+    designNames(scope).then(rows=>{if(!canceled)setNames(rows);}).catch(()=>tell(storageError));
+    if(requested) loadDesign(scope,requested).then(item=>{
       if(canceled) return;
       if(item) open(item); else tell(storageError);
     }).catch(()=>tell(storageError));
     return ()=>{canceled=true;};
-  },[requested,storageError,open]);
+  },[requested,storageError,open,scope]);
 
   useEffect(()=>{
     let canceled=false;
@@ -118,16 +120,16 @@ export function CanvasEditor({locale}:{locale:Locale}) {
   async function save() {
     const item={...doc,id:doc.id||crypto.randomUUID(),name:doc.name.trim()||title};
     try {
-      await saveDesigns([item]);
-      setDoc(current=>({...current,id:item.id,name:item.name}));setNames(await designNames());
+      await saveDesigns(scope,[item]);
+      setDoc(current=>({...current,id:item.id,name:item.name}));setNames(await designNames(scope));
       tell(t("Saved in this browser.","تم الحفظ في هذا المتصفح."));
     } catch {tell(storageError);}
   }
   async function forget() {
     if(!doc.id || !window.confirm(t("Delete this saved copy from the browser? The canvas stays open.","حذف النسخة المحفوظة من المتصفح؟ ستبقى اللوحة مفتوحة."))) return;
     try {
-      await deleteDesign(doc.id);
-      setNames(await designNames());
+      await deleteDesign(scope,doc.id);
+      setNames(await designNames(scope));
       setDoc(current=>({...current,id:""}));
       tell(t("Local copy removed.","حُذفت النسخة المحلية."));
     } catch { tell(storageError); }
@@ -136,7 +138,7 @@ export function CanvasEditor({locale}:{locale:Locale}) {
     try {
       const output=document.createElement("canvas");
       paint(output,doc,images.current);
-      download(await encode(output,format,quality),(doc.name.trim()||"filuma")+"."+format);
+      download(scope.signal,await encode(output,format,quality),(doc.name.trim()||"filuma")+"."+format);
     } catch {tell(t("Export failed. Try a smaller size or PNG.","تعذر التصدير. جرّب حجمًا أصغر أو PNG."));}
   }
 
@@ -192,7 +194,7 @@ export function CanvasEditor({locale}:{locale:Locale}) {
       <Link href={href(locale,"image-tools")} className="text-link">{t("Free image tools","أدوات الصور المجانية")}</Link>
       <button className="button secondary" onClick={()=>open(blank())}><Plus/>{t("New","جديد")}</button>
       <select aria-label={t("Local designs","تصاميم محلية")} value={doc.id} onChange={async e=>{
-        try {const item=await loadDesign(e.target.value);if(item)open(item);} catch {tell(storageError);}
+        try {const item=await loadDesign(scope,e.target.value);if(item)open(item);} catch {tell(storageError);}
       }}>
         <option value="" disabled>{t("Open local design","فتح تصميم محلي")}</option>
         {names.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}

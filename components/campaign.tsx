@@ -1,5 +1,6 @@
 "use client";
 
+import { useBrowserScope } from "./browser-scope";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
@@ -11,7 +12,7 @@ import { modelCredits } from "../lib/pricing";
 import { useProjects } from "../lib/local-store";
 import { href, pick, type Locale } from "../lib/routes";
 import { useBrandKit } from "./brand-store";
-import { changeWorkspace, useCloudWorkspace } from "./cloud-workspace";
+import { useCloudWorkspace } from "./cloud-workspace";
 import { imageDraft } from "./draft-transfer";
 import { campaignDesign, saveDesigns } from "../lib/design";
 import { artwork, brandStyle, Composition, samples, Signature } from "./identity";
@@ -24,6 +25,7 @@ export function CampaignPage({ locale }: { locale: Locale }) {
   const router = useRouter();
   const t = (en: string, ar: string) => pick(locale, en, ar);
   const { kit, media, mode } = useBrandKit();
+  const scope=useBrowserScope();
   const cloud = useCloudWorkspace();
   const [localProjects, setProjects] = useProjects();
   const projects = cloud.data?.projects.filter(project => !project.archived) ?? localProjects;
@@ -79,7 +81,7 @@ export function CampaignPage({ locale }: { locale: Locale }) {
     setBusy(true);
     try {
       const copy={...design(item),id:crypto.randomUUID()};
-      await saveDesigns([copy]);
+      await saveDesigns(scope,[copy]);
       router.push(href(locale,"canvas",{design:copy.id}));
     } catch { setMessage(t("Local storage unavailable.","التخزين المحلي غير متاح.")); }
     finally {setBusy(false);}
@@ -96,7 +98,7 @@ export function CampaignPage({ locale }: { locale: Locale }) {
     try {
       if (cloud.data) {
         for (const draft of records) {
-          await changeWorkspace({...draft, action:"save-draft", projectId:target.id, draftId:draft.id});
+          await cloud.change({...draft, action:"save-draft", projectId:target.id, draftId:draft.id});
           saved++;
         }
         await cloud.reload();
@@ -110,7 +112,7 @@ export function CampaignPage({ locale }: { locale: Locale }) {
         }));
         if (!ok || !found) throw new Error("draft_failed");
       }
-      try { await saveDesigns(items.map(design)); }
+      try { await saveDesigns(scope,items.map(design)); }
       catch {
         setMessage(t("Project drafts saved, but local layouts could not be stored.","حُفظت المسودات وتعذّر حفظ التصاميم محليًا."));
         return;
@@ -207,7 +209,7 @@ export function CampaignPage({ locale }: { locale: Locale }) {
           <div className="card-actions">
             <button className="id-icon" aria-label={t("Copy","انسخ")} onClick={() => void copy(item)}>{copied===item.id ? <Check size={16}/> : <Copy size={16}/>}</button>
             <button className="button secondary" disabled={!canSave || !item.prompt.trim()} onClick={() => void save([item])}>{t("Save as draft","احفظ كمسودة")}</button>
-            <button className="button primary" disabled={!item.prompt.trim()} onClick={() => router.push(imageDraft(locale,text(item),item.ratio,target?.id))}>{t("Open studio","افتح الاستوديو")}<ArrowUpRight size={15}/></button>
+            <button className="button primary" disabled={!item.prompt.trim()} onClick={() => router.push(imageDraft(scope,locale,text(item),item.ratio,target?.id))}>{t("Open studio","افتح الاستوديو")}<ArrowUpRight size={15}/></button>
           </div>
         </article>)}
       </div>

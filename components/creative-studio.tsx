@@ -1,5 +1,6 @@
 "use client";
 
+import { useBrowserScope } from "./browser-scope";
 import { blank, layer, saveDesigns } from "../lib/design";
 import { importImage } from "../lib/raster";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -42,6 +43,7 @@ export function CreativeStudio({ locale, kind, initial, requestedModel, onEdit, 
   const preferred = initial?.model ?? requestedModel;
   const first = available.find(id => id === preferred || models[id].label === preferred) ?? available[0];
   const initialRatios: readonly string[] = models[first].ratios;
+  const scope=useBrowserScope();
   const router = useRouter();
   const query = useSearchParams();
   const artwork = !initial && works.find(work => String(work.id) === query.get("art") && work.video === video);
@@ -50,7 +52,7 @@ export function CreativeStudio({ locale, kind, initial, requestedModel, onEdit, 
   const [settings, setSettings] = useState<Settings>({
     model: first,
     ratio: initialRatios.includes(ratioHint) ? ratioHint : initialRatios[0],
-    prompt: initial?.prompt ?? (artwork ? t(...artwork.prompt) : transferredPrompt(query.get("transfer"))),
+    prompt: initial?.prompt ?? (artwork ? t(...artwork.prompt) : transferredPrompt(scope,query.get("transfer"))),
     seconds: initial?.seconds && /^([2-9]|10)$/.test(initial.seconds)?initial.seconds:"5", resolution: initial?.resolution && ["480p","580p","720p"].includes(initial.resolution)?initial.resolution:"480p", reference: initial?.reference,
     seed: initial?.seed ?? "", negative: initial?.negative ?? "", count: initial?.count ?? countHint,
   });
@@ -148,7 +150,7 @@ export function CreativeStudio({ locale, kind, initial, requestedModel, onEdit, 
       design.name=t("Studio still","صورة الاستوديو");
       const src = fileUrl && !active && localFile.current ? (await importImage(localFile.current)).src : `/art/concept-${art}.webp`;
       design.layers.push(layer("image",width/2,height/2,width,height,{src,fit}));
-      await saveDesigns([design]);
+      await saveDesigns(scope,[design]);
       router.push(href(locale,"canvas",{design:design.id}));
     } catch {setError(t("Could not save the local canvas.","تعذر حفظ التصميم محليًا."));}
   }

@@ -59,7 +59,7 @@ export function LandingPricing({ locale, fx }: { locale: Locale; fx:Preview }) {
                   : t(`${plan.credits.toLocaleString("en-US")} credits / mo`, `${plan.credits.toLocaleString("en-US")} رصيد / شهريًا`)}
               </p>
               <ul className="plan-spec">
-                <li><Check size={13} />{t(`Up to ${plan.maxImage}px`, `حتى ${plan.maxImage} بكسل`)}</li>
+                <li><Check size={13} />{plan.capabilities.access==="approved" ? t("Quality by model","الجودة حسب النموذج") : t(`Up to ${plan.capabilities.maxImage}px`, `حتى ${plan.capabilities.maxImage} بكسل`)}</li>
                 <li><Check size={13} />{plan.commercial ? t("Commercial rights", "ترخيص تجاري") : t("Personal trial", "تجربة شخصية")}</li>
               </ul>
               <small className="plan-alt"><bdi>{alternate}</bdi>{!plan.usd && t(" · No card required"," · بدون بطاقة")}</small>

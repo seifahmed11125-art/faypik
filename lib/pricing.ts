@@ -24,6 +24,10 @@ export const creditUsd = 0.01;
 export const paymentFeeRate = 0.0275;
 export const paymentFeeFixedUsd = 0.06;
 export const infraPerAccountUsd = 0.6;
+// Display policy only. The approved model and server quote determine actual settings.
+const paidCapabilities = { access:"approved", maxImage:"model", videoAudio:"model", duration:"model", quality:"model", rates:"shared" } as const;
+const freeCapabilities = { access:"restricted", maxImage:"1024", videoAudio:false } as const;
+
 export type Plan = {
   id: PlanId;
   name: readonly [string, string];
@@ -32,8 +36,7 @@ export type Plan = {
   welcomeCredits: number;
   dailyJobs: number;
   parallel: number;
-  maxImage: "1024" | "2048" | "4096";
-  videoAudio: boolean;
+  capabilities: typeof paidCapabilities | typeof freeCapabilities;
   watermark: boolean;
   commercial: boolean;
   priority: boolean;
@@ -43,31 +46,31 @@ export type Plan = {
 export const plans: readonly Plan[] = [
   {
     id: "free", name: ["Free", "مجاني"], usd: 0, credits: 0, welcomeCredits: 40,
-    dailyJobs: 10, parallel: 1, maxImage: "1024", videoAudio: false, watermark: true,
+    dailyJobs: 10, parallel: 1, capabilities: freeCapabilities, watermark: true,
     commercial: false, priority: false,
     audience: ["Edit locally. Grants require separate approval.", "حرّر محليًا. المنح تتطلب موافقة منفصلة."],
   },
   {
     id: "lite", name: ["Lite", "لايت"], usd: 9, credits: 900, welcomeCredits: 0,
-    dailyJobs: 15, parallel: 1, maxImage: "2048", videoAudio: false, watermark: false,
+    dailyJobs: 15, parallel: 1, capabilities: paidCapabilities, watermark: false,
     commercial: true, priority: false,
     audience: ["A low entry price for students and side projects.", "سعر بداية منخفض للطلبة والمشاريع الجانبية."],
   },
   {
     id: "starter", name: ["Starter", "البداية"], usd: 19, credits: 1900, welcomeCredits: 0,
-    dailyJobs: 30, parallel: 1, maxImage: "2048", videoAudio: false, watermark: false,
+    dailyJobs: 30, parallel: 1, capabilities: paidCapabilities, watermark: false,
     commercial: true, priority: false,
     audience: ["Freelancers and first-time creators.", "المستقلون وصناع المحتوى الجدد."],
   },
   {
     id: "creator", name: ["Creator", "المحترف"], usd: 39, credits: 3900, welcomeCredits: 0,
-    dailyJobs: 60, parallel: 2, maxImage: "4096", videoAudio: true, watermark: false,
+    dailyJobs: 60, parallel: 2, capabilities: paidCapabilities, watermark: false,
     commercial: true, priority: false,
     audience: ["Designers shipping client work every week.", "المصممون الذين ينشرون أعمال عملاء أسبوعيًا."],
   },
   {
     id: "studio", name: ["Studio", "الاستوديو"], usd: 99, credits: 9900, welcomeCredits: 0,
-    dailyJobs: 120, parallel: 3, maxImage: "4096", videoAudio: true, watermark: false,
+    dailyJobs: 120, parallel: 3, capabilities: paidCapabilities, watermark: false,
     commercial: true, priority: true,
     audience: ["Small teams and agencies running campaigns.", "الفرق الصغيرة والوكالات التي تدير حملات."],
   },

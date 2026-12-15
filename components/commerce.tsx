@@ -2,10 +2,11 @@
 
 import type { Preview } from "../lib/server/fx";
 
+import { identityChanged, scopedFetch, useBrowserScope, type BrowserScope } from "./browser-scope";
 import { Turnstile } from "./turnstile";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { billingTermsVersion, money, type Offer, type Tier } from "../lib/commerce";
 import { PriceGuide } from "./plan-guide";
 import { plans, type PlanId } from "../lib/pricing";
@@ -46,25 +47,28 @@ function issueText(locale: Locale, code: string) {
   return pick(locale, en, ar);
 }
 
-async function call<T>(path: string, body?: Record<string, unknown>): Promise<T> {
-  const response = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : undefined);
+async function call<T>(path: string, body?: Record<string, unknown>, scope?:BrowserScope): Promise<T> {
+  const init = body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : undefined;
+  const response=scope?await scopedFetch(scope,path,init):await fetch(path,init);
   const data = await response.json().catch(() => ({}));
+  scope?.signal.throwIfAborted();
   if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "unavailable");
+  if(path==="/api/account" && ["login","logout","mfa-verify","password"].includes(String(body?.action))) identityChanged();
   return data as T;
 }
 
-function useRemote<T>(path: string) {
+function useRemote<T>(path: string,scope?:BrowserScope) {
   const [data, setData] = useState<T>();
   const [issue, setIssue] = useState("");
   const [loading, setLoading] = useState(!review);
   const load = useCallback(async (signal?: AbortSignal) => {
     if (review) return;
     try {
-      const value = await call<T>(path);
+      const value = await call<T>(path,undefined,scope);
       if (!signal?.aborted) { setData(value); setIssue(""); }
     } catch (error) { if (!signal?.aborted) { setData(undefined); setIssue((error as Error).message); } }
     finally { if (!signal?.aborted) setLoading(false); }
-  }, [path]);
+  }, [path,scope]);
   useEffect(() => {
     const controller = new AbortController();
     queueMicrotask(() => { if (!controller.signal.aborted) void load(controller.signal); });
@@ -196,6 +200,8 @@ function AccountPrivacy({ locale }: { locale: Locale }) {
   const t = (en: string, ar: string) => pick(locale, en, ar);
   const change = useMutation();
   const [requested, setRequested] = useState<string | null>();
+  const exporting=useRef<AbortController|null>(null);
+  useEffect(()=>()=>exporting.current?.abort(),[]);
   const [showRequest, setShowRequest] = useState(false);
   const load = useCallback(async (signal: AbortSignal) => {
     try {
@@ -215,9 +221,14 @@ function AccountPrivacy({ locale }: { locale: Locale }) {
       "نزّل بيانات حسابك بصيغة JSON. الصور والفيديوهات تقدر تنزّلها من الملفات وسجل التوليد.")}</p>
     <div className="card-actions">
       <button type="button" className="button secondary" disabled={change.busy} onClick={() => void change.act(async () => {
-        const response = await fetch("/api/account/export", { method: "POST" });
+        exporting.current?.abort();
+        const controller=exporting.current=new AbortController();
+        const response = await fetch("/api/account/export", { method: "POST",signal:controller.signal });
         if (!response.ok) throw new Error((await response.json()).error);
-        const url = URL.createObjectURL(await response.blob());
+        const blob=await response.blob();
+        controller.signal.throwIfAborted();
+        const url=URL.createObjectURL(blob);
+        controller.signal.addEventListener("abort",()=>URL.revokeObjectURL(url),{once:true});
         const link = document.createElement("a");
         link.href = url; link.download = "filuma-account.json";
         link.click();
@@ -261,7 +272,8 @@ export function Billing({ locale }: { locale: Locale }) {
   const t = (en: string, ar: string) => pick(locale, en, ar);
   const query = useSearchParams();
   const selected = query.get("offer");
-  const data = useRemote<Billing>("/api/billing");
+  const scope=useBrowserScope();
+  const data = useRemote<Billing>("/api/billing",scope);
   const catalog = useRemote<{ offers: Offer[] }>("/api/billing?catalogue=1");
   const change = useMutation();
   const offer = catalog.data?.offers.find(({ id }) => id === selected);
@@ -275,7 +287,7 @@ export function Billing({ locale }: { locale: Locale }) {
     const form = new FormData(event.currentTarget);
     void change.act(async () => {
       const { url } = await call<{ url: string }>("/api/billing", { action: "checkout", offerId: offer.id, locale,
-        ...Object.fromEntries(form) });
+        ...Object.fromEntries(form) },scope);
       if (new URL(url).origin !== "https://accept.paymob.com") throw new Error("unavailable");
       window.location.assign(url);
     });
@@ -312,7 +324,7 @@ export function Billing({ locale }: { locale: Locale }) {
             ? <div className="card-actions">
               <button className="button secondary" onClick={() => setConfirm(undefined)}>{t("Keep subscription", "احتفظ بالاشتراك")}</button>
               <button className="button primary" disabled={change.busy} onClick={() => void change.act(async () => {
-                await call("/api/billing", { action: "cancel", id: sub.id }); setConfirm(undefined); await data.reload();
+                await call("/api/billing", { action: "cancel", id: sub.id },scope); setConfirm(undefined); await data.reload();
               })}>{t("Confirm cancellation", "أكّد الإلغاء")}</button></div>
             : <button className="button secondary" onClick={() => setConfirm(sub.id)}>{t("Stop renewal", "أوقف التجديد")}</button>)}
         </li>)}</ul>
@@ -330,7 +342,8 @@ export function Billing({ locale }: { locale: Locale }) {
 
 export function Files({ locale }: { locale: Locale }) {
   const t = (en: string, ar: string) => pick(locale, en, ar);
-  const data = useRemote<{ ready: boolean; files: { id: string; display_name: string; mime_type: string; byte_size: number; upload_state: string }[] }>("/api/files");
+  const scope=useBrowserScope();
+  const data = useRemote<{ ready: boolean; files: { id: string; display_name: string; mime_type: string; byte_size: number; upload_state: string }[] }>("/api/files",scope);
   const change = useMutation();
   const [deleteId, setDeleteId] = useState<string>();
   function upload(event: FormEvent<HTMLFormElement>) {
@@ -339,7 +352,7 @@ export function Files({ locale }: { locale: Locale }) {
     const file = new FormData(form).get("file");
     if (!(file instanceof File) || !file.size) return;
     void change.act(async () => {
-      const result = await fetch("/api/files?" + new URLSearchParams({ name: file.name }), { method: "POST", body: file, headers: { "Content-Type": file.type } });
+      const result = await scopedFetch(scope,"/api/files?" + new URLSearchParams({ name: file.name }), { method: "POST", body: file, headers: { "Content-Type": file.type } });
       if (!result.ok) throw new Error((await result.json()).error);
       form.reset();
       await data.reload();
@@ -363,7 +376,7 @@ export function Files({ locale }: { locale: Locale }) {
           <button type="button" className="button secondary" disabled={change.busy} onClick={() => {
             if (deleteId !== file.id && file.upload_state === "ready") { setDeleteId(file.id); return; }
             void change.act(async () => {
-              const response = await fetch(`/api/files/${file.id}`, { method: "DELETE" });
+              const response = await scopedFetch(scope,`/api/files/${file.id}`, { method: "DELETE" });
               await data.reload();
               if (!response.ok) throw new Error((await response.json()).error);
               setDeleteId(undefined);

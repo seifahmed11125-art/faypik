@@ -1,5 +1,24 @@
 # Filuma — HANDOVER
 
+## Milestone 4A · Account isolation and paid-plan parity · 15 December 2026
+
+- `app/api/browser-scope/route.ts` and `lib/server/auth.ts` derive a non-secret partition from the verified Supabase user and personal workspace after assurance checks. No session cookie means guest. An unreadable or rejected session, unavailable identity endpoint or malformed response must never select an old browser partition. Keep the Supabase SSR cookie naming convention aligned with the endpoint. Server workspace authorization remains mandatory. The optional owner header rejects stale browser requests and never grants access.
+- `components/browser-scope.tsx`, Shell, commerce and generation consumers remount on identity changes. Auth actions notify other tabs without sending session data. Private views recheck on focus, visibility and history restoration, plus every 30 seconds while visible. An external revocation may remain undetected until the next check. Background tabs can be suspended. Verification failure can discard unsaved edits. Account recovery and MFA remain reachable separately.
+- `lib/local-store.ts`, `lib/design.ts`, `lib/raster.ts`, Brand Kit, cloud workspace, library, Studio, Canvas, image tools and campaign consumers use separate guest keys or scoped IndexedDB. Authenticated projects, favorites and brand settings use server records only. Authenticated brand images remain page previews. Campaign text transfers are owner-bound, in memory for at most a minute. Prompt templates are public static content. The sidebar preference is non-private.
+- `lib/pricing.ts` and landing pricing now describe one paid model policy. The registry, supported preset validation and approved server price apply independently of paid tier. Daily and concurrent limits still come from entitlements. No provider capability, subscription, credit, promotion or checkout changes.
+
+### Local data and recovery
+
+No SQL or manual migration is needed. New storage starts empty. Keep legacy `filuma-canvas`, `filuma-projects-v1`, `filuma-brand-v1`, `filuma-saved` and `faypik-saved` untouched. No automatic assignment, import or deletion. For authorized recovery, preserve an offline profile backup first. On a private device the original owner can use an isolated offline copy of the prior build and profile to export only individually identified work. Require independent ownership evidence and explicit confirmation of the destination account and workspace before manually recreating a draft or importing a reviewed image. Do not copy whole databases, browser sessions or credentials into a new account. If ownership cannot be established leave the records quarantined. There is no bulk recovery UI.
+
+Browser storage is unencrypted and readable by someone controlling the profile or same-origin code. Guests in the same browser profile share one guest area. Use separate OS/browser profiles on shared devices. Clearing browser storage can permanently remove local-only work. Clipboard and downloaded files are outside the app's control.
+
+### Evidence and remaining gates
+
+`tests/isolation.spec.ts` covers guest, legacy, two identities, workspace transitions, multi-tab login/logout, stale requests, failed verification, media cleanup and rejected scope. Existing workspace, identity and Studio fixtures now target the guest namespace. `tests/pricing.integration.ts` checks shared policy, balances, limits and pricing contracts. `tests/launch.integration.ts` compares the same approved mock FLUX quote under four subscription rows in disposable PostgreSQL and checks funding, anti-fraud and emergency controls. Browser identities and Cloudflare responses were mocked. Before launch validate real Supabase session expiry, refresh, MFA, multi-tab and recovery with independent test accounts. Workspace switching is simulated because the current resolver selects a personal workspace. No live inference or real payments.
+
+Verification on the local production build passed 32 Playwright cases, lint, typecheck, pricing contracts and the embedded security and billing suite.
+
 ## Studio UX · Milestone 1 · 14 December 2026
 
 Image and Video Studio share the existing draft composer, private Cloudflare panel and generation gates. Compact navigation defaults to Studio only and respects saved preferences. Search matches model, provider and capabilities in English or Arabic. Starters reuse the project’s artwork. History and reference blobs are session-only. The user-triggered pan is a local still preview.

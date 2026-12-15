@@ -7,7 +7,7 @@ import { useState } from "react";
 import { useLocalList } from "../lib/local-store";
 import { href, pick, type Locale } from "../lib/routes";
 import assets from "../lib/collection.json";
-import { changeWorkspace, useCloudWorkspace } from "./cloud-workspace";
+import { useCloudWorkspace } from "./cloud-workspace";
 import { PageHeading } from "./shell";
 
 const types = [
@@ -22,7 +22,7 @@ const arabic: Record<number, string> = {
 const isId = (id: unknown): id is number => typeof id === "number" && assets.some((asset) => asset.id === id);
 
 export function useFavorites() {
-  const [localFavorites, setFavorites] = useLocalList("filuma-saved", isId, "faypik-saved");
+  const [localFavorites, setFavorites] = useLocalList("filuma-saved", isId);
   const cloud = useCloudWorkspace();
   const favorites = cloud.data?.favorites ?? localFavorites;
   const [favoriteBusy, setFavoriteBusy] = useState(false);
@@ -34,7 +34,7 @@ export function useFavorites() {
     }
     setFavoriteBusy(true);
     setStorageError(false);
-    try { await changeWorkspace({ action: "favorite", assetId: id, saved: !selected }); await cloud.reload(); }
+    try { await cloud.change({ action: "favorite", assetId: id, saved: !selected }); await cloud.reload(); }
     catch { setStorageError(true); }
     finally { setFavoriteBusy(false); }
   }

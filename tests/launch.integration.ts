@@ -10,7 +10,9 @@ import { checkFunding, authorizeDispatch } from "../lib/server/financial-guard";
 import { mode } from "../lib/server/config";
 import { POST as generate } from "../app/api/generation/route";
 import { POST as account } from "../app/api/account/route";
-import { requireAssurance } from "../lib/server/auth";
+import { plans } from "../lib/pricing";
+import { entitlement } from "../lib/server/entitlements";
+import { browserOwner, requireAssurance } from "../lib/server/auth";
 
 export async function securityTests(root:Client,port:number) {
   // Called only from the embedded Postgres harness. No real provider credentials or requests.
@@ -157,6 +159,8 @@ export async function securityTests(root:Client,port:number) {
     await assert.rejects(quote({...b,workspaceId:c.workspaceId},"live",draft),{code:"generation_disabled"});
     const offer=await quote(b,"live",draft);
     await db`update private.generation_accounts set available=10 where workspace_id=${b.workspaceId}`;
+    assert.notEqual(browserOwner(b.userId,b.workspaceId),browserOwner(c.userId,b.workspaceId));
+    assert.notEqual(browserOwner(b.userId,b.workspaceId),browserOwner(b.userId,c.workspaceId));
     const payload={quoteId:offer.id,idempotencyKey:crypto.randomUUID()};
     await assert.rejects(submit(b,"live",payload),{code:"insufficient_credits"});
     // Fabricated paid records in the disposable database only. Never contact a gateway.
@@ -169,6 +173,20 @@ export async function securityTests(root:Client,port:number) {
       amount_minor,currency,status,occurred_at) values('live','123',$1,$2,100,'USD','paid',now())`,[b.workspaceId,order.rows[0].id]);
     await db`insert into private.generation_ledger(workspace_id,mode,entry_type,delta_available,delta_reserved,grant_reference)
       values(${b.workspaceId},'live','grant',10,0,'paymob:123')`;
+    // Exercise the actual subscription lookup and quote path. No submission or provider dispatch.
+    await root.query(`insert into private.billing_subscriptions
+      (workspace_id,order_id,environment,provider_subscription_id,provider_initial_transaction_id,plan_id,state,paid_through)
+      values($1,$2,'live','parity','parity','lite','active',now()+interval '1 day')`,[b.workspaceId,order.rows[0].id]);
+    for(const plan of plans.filter(p=>p.usd)){
+      await root.query("update private.billing_subscriptions set plan_id=$1 where order_id=$2",[plan.id,order.rows[0].id]);
+      const active=await entitlement(b.workspaceId);
+      assert.deepEqual([active.id,active.daily_jobs,active.active_jobs],[plan.id,plan.dailyJobs,plan.parallel]);
+      const priced=await quote(b,"live",{...draft,ratio:"16:9",seed:42});
+      assert.equal(priced.credits,offer.credits);
+    }
+    await root.query("delete from private.billing_subscriptions where order_id=$1",[order.rows[0].id]);
+    assert.equal((await entitlement(b.workspaceId)).id,"free");
+    console.log("PASS shared approved quote and distinct paid job limits across four subscriptions");
     delete process.env.FAYPIK_LIVE_USER_MONTHLY_MAX_MICROUSD;
     await assert.rejects(submit(b,"live",payload),{code:"pricing_unavailable"});
     process.env.FAYPIK_LIVE_USER_MONTHLY_MAX_MICROUSD="3000";

@@ -7,7 +7,7 @@ import { href, pick, type Locale } from "../lib/routes";
 import { CreativeStudio } from "./creative-studio";
 import { useProjects, type Draft } from "../lib/local-store";
 import { Generation } from "./generation";
-import { changeWorkspace, useCloudWorkspace } from "./cloud-workspace";
+import { useCloudWorkspace } from "./cloud-workspace";
 import { Image as Photo, Video } from "lucide-react";
 
 export { Models } from "./model-hub";
@@ -83,7 +83,7 @@ function StudioForm({ locale, kind, initial, initialProject, requestedModel, mis
     if (cloud.data) {
       setSaving(true);
       try {
-        await changeWorkspace({ kind: draft.kind, model: draft.model, prompt: draft.prompt, ratio: draft.ratio, seconds: draft.seconds, reference: draft.reference, action: "save-draft", projectId, draftId: draft.id });
+        await cloud.change({ kind: draft.kind, model: draft.model, prompt: draft.prompt, ratio: draft.ratio, seconds: draft.seconds, reference: draft.reference, action: "save-draft", projectId, draftId: draft.id });
         setSavedId({ project: projectId, draft: draft.id });
         setFeedback(t("Draft saved to project.", "تم حفظ المسودة في المشروع."));
       } catch { setFeedback(t("Draft could not be saved.", "تعذّر حفظ المسودة.")); }

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { database } from "./db";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { createServerClient } from "@supabase/ssr";
 import { commercialGeneration, mode, Problem, required } from "./config";
 
@@ -34,6 +34,11 @@ export async function identity() {
   return { client, user: data.user };
 }
 
+// A non-secret cache partition, never an authorization credential.
+export function browserOwner(userId:string, workspaceId:string) {
+  return createHash("sha256").update(JSON.stringify([userId,workspaceId])).digest("hex");
+}
+
 export async function workspace(generation = false) {
   const { client, user } = await identity();
   await requireAssurance(client,user.id,user.factors);
@@ -43,6 +48,8 @@ export async function workspace(generation = false) {
   }
   const { data, error } = await client.rpc("ensure_personal_workspace");
   if (error || typeof data !== "string") throw new Problem(503, "workspace_unavailable");
+  const expected = (await headers()).get("x-filuma-owner");
+  if (expected !== null && expected !== browserOwner(user.id,data)) throw new Problem(409,"workspace_changed");
   return { workspaceId: data, userId: user.id, email: user.email! };
 }
 

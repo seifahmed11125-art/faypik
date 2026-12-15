@@ -1,5 +1,6 @@
 "use client";
 
+import { useBrowserScope } from "./browser-scope";
 import Link from "next/link";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { Crop, Download, ImagePlus, RefreshCcw } from "lucide-react";
@@ -12,6 +13,7 @@ type Box={x:number;y:number;w:number;h:number};
 const bytes=(value:number)=>value>=1048576 ? (value/1048576).toFixed(2)+" MB" : (value/1024).toFixed(1)+" KB";
 
 export function ImageTools({locale}:{locale:Locale}) {
+  const scope=useBrowserScope();
   const t=(en:string,ar:string)=>pick(locale,en,ar);
   const [source,setSource]=useState<{file:File;image:HTMLImageElement}>();
   const [box,setBox]=useState<Box>({x:0,y:0,w:1,h:1});
@@ -163,7 +165,7 @@ export function ImageTools({locale}:{locale:Locale}) {
         <button className="button primary" disabled={!validSize(size.w)||!validSize(size.h)} onClick={process}>{busy ? t("Processing…","جارٍ المعالجة…") : t("Process image","معالجة الصورة")}</button>
         {result && <>
           <p role="status">{t("Processed","الناتج")} · <bdi>{size.w} × {size.h} · {bytes(result.size)}</bdi></p>
-          <button onClick={()=>download(result,"filuma."+format)}><Download/>{t("Download","تنزيل")}</button>
+          <button onClick={()=>download(scope.signal,result,"filuma."+format)}><Download/>{t("Download","تنزيل")}</button>
         </>}
       </fieldset>
     </div>

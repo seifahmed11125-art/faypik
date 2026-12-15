@@ -7,7 +7,7 @@ import { useState, type FormEvent } from "react";
 import { useProjects } from "../lib/local-store";
 import { href, label, pick, type Locale } from "../lib/routes";
 
-import { changeWorkspace, useCloudWorkspace } from "./cloud-workspace";
+import { useCloudWorkspace } from "./cloud-workspace";
 import { PageHeading } from "./shell";
 
 export function Projects({ locale }: { locale: Locale }) {
@@ -24,7 +24,7 @@ export function Projects({ locale }: { locale: Locale }) {
     setBusy(true);
     setMessage("");
     try {
-      await changeWorkspace(body);
+      await cloud.change(body);
       await cloud.reload();
       return true;
     } catch {

@@ -1,3 +1,4 @@
+import type { BrowserScope } from "../components/browser-scope";
 import type { BrandKit } from "./brand-kit";
 import type { Locale } from "./routes";
 
@@ -58,9 +59,10 @@ export function campaignDesign(kit:BrandKit, logo:string|undefined, locale:Local
 }
 
 type Entry = { id:string; name:string };
-function database() {
+function database(scope:BrowserScope) {
   return new Promise<IDBDatabase>((resolve,reject) => {
-    const request = indexedDB.open("filuma-canvas",1);
+    scope.signal.throwIfAborted();
+    const request = indexedDB.open("filuma-canvas:v2:"+scope.owner,1);
     request.onupgradeneeded = () => {
       for (const name of ["designs","names"]) request.result.createObjectStore(name,{keyPath:"id"});
     };
@@ -69,21 +71,27 @@ function database() {
   });
 }
 
-export async function saveDesigns(items: Design[]) {
-  return writeDesigns(items);
+export async function saveDesigns(scope:BrowserScope,items: Design[]) {
+  return writeDesigns(scope,items);
 }
 
-export function deleteDesign(id:string) {
-  return writeDesigns([],id);
+export function deleteDesign(scope:BrowserScope,id:string) {
+  return writeDesigns(scope,[],id);
 }
 
-async function writeDesigns(items:Design[], remove?:string) {
-  const db = await database();
+async function writeDesigns(scope:BrowserScope,items:Design[], remove?:string) {
+  const db = await database(scope);
   try {
     await new Promise<void>((resolve,reject) => {
+      scope.signal.throwIfAborted();
       const tx = db.transaction(["designs","names"],"readwrite");
-      tx.oncomplete = () => resolve();
-      tx.onabort = () => reject(tx.error);
+      const cancel=()=>{try{tx.abort();}catch{/* already committed to original owner */}};
+      scope.signal.addEventListener("abort",cancel,{once:true});
+      tx.oncomplete = () => {
+        scope.signal.removeEventListener("abort",cancel);
+        if(scope.signal.aborted) reject(scope.signal.reason); else resolve();
+      };
+      tx.onabort = () => {scope.signal.removeEventListener("abort",cancel);reject(tx.error);};
       if (remove) {
         tx.objectStore("designs").delete(remove);
         tx.objectStore("names").delete(remove);
@@ -96,16 +104,17 @@ async function writeDesigns(items:Design[], remove?:string) {
   } finally { db.close(); }
 }
 
-async function read<T>(store:string, query:(s:IDBObjectStore)=>IDBRequest<T>) {
-  const db = await database();
+async function read<T>(scope:BrowserScope,store:string, query:(s:IDBObjectStore)=>IDBRequest<T>) {
+  const db = await database(scope);
   try {
     return await new Promise<T>((resolve,reject) => {
+      scope.signal.throwIfAborted();
       const request = query(db.transaction(store).objectStore(store));
-      request.onsuccess = () => resolve(request.result);
+      request.onsuccess = () => scope.signal.aborted?reject(scope.signal.reason):resolve(request.result);
       request.onerror = () => reject(request.error);
     });
   } finally { db.close(); }
 }
 
-export const designNames = () => read<Entry[]>("names",store=>store.getAll());
-export const loadDesign = (id:string) => read<Design | undefined>("designs",store=>store.get(id));
+export const designNames = (scope:BrowserScope) => read<Entry[]>(scope,"names",store=>store.getAll());
+export const loadDesign = (scope:BrowserScope,id:string) => read<Design | undefined>(scope,"designs",store=>store.get(id));

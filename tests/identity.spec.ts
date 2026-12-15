@@ -60,7 +60,7 @@ test("independent campaign mockups, accurate estimates, project saves and Studio
   await expect(page.getByRole("status")).toContainText("Launch");
   await page.getByRole("button",{name:"Save campaign"}).click();
   await expect(page.getByRole("status")).toContainText("2 drafts");
-  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("filuma-projects-v1")!)[0].drafts);
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("filuma:v2:guest:filuma-projects-v1")!)[0].drafts);
   expect(saved).toHaveLength(2);
   expect(saved[1].prompt).toContain("After hours");
   await story.getByRole("button",{name:"Open studio"}).click();

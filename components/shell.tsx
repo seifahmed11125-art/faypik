@@ -1,5 +1,6 @@
 "use client";
 
+import { BrowserBoundary } from "./browser-scope";
 import Image from "next/image";
 import Link from "next/link";
 import { useRef, useSyncExternalStore, type ReactNode } from "react";
@@ -111,7 +112,7 @@ export function Shell({ locale, route, children }: { locale: Locale; route: Rout
           <Link href={href(otherLocale, route)} className="language" hrefLang={otherLocale} lang={otherLocale} aria-label={t("العربية — switch language", "English — switch language")}><Globe2 size={16} /><span>{t("العربية", "English")}</span></Link>
           <Link href={href(locale, "image")} className="button primary top-create"><Sparkles size={16} />{t("Create", "إنشاء")}</Link>
         </header>
-        <main className="content" id="main" tabIndex={-1}>{children}</main>
+        <main className="content" id="main" tabIndex={-1}>{["pricing","privacy","terms","refunds"].includes(route)?children:<BrowserBoundary key={route} route={route} locale={locale}>{children}</BrowserBoundary>}</main>
         <footer className="footer"><CircleHelp size={15} />
           {(["privacy", "terms", "refunds"] as const).map((item) => <Link key={item} href={href(locale, item)} aria-label={label(locale, item)}
                 onFocus={e => positionLabel(e.currentTarget)} onMouseEnter={e => positionLabel(e.currentTarget)}>{label(locale, item)}</Link>)}

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("hero search, favorites and the migrated storage key survive navigation and reload", async ({ page }) => {
+test("guest favorites survive reload without importing unowned legacy records", async ({ page }) => {
   await page.addInitScript(() => window.localStorage.setItem("faypik-saved", "[9]"));
   await page.goto("/en/explore");
   await expect(page.getByRole("heading", { name: "Create beyond vision." })).toBeVisible();
@@ -13,7 +13,8 @@ test("hero search, favorites and the migrated storage key survive navigation and
   await page.getByRole("link", { name: "My Assets" }).click();
   await expect(page).toHaveURL(/\/en\/saved$/);
   await page.reload();
-  await expect(page.getByText("Editorial muse")).toBeVisible();
+  await expect(page.getByText("Editorial muse")).toHaveCount(0);
+  expect(await page.evaluate(()=>localStorage.getItem("faypik-saved"))).toBe("[9]");
   await expect(page.getByText("Desert architecture")).toBeVisible();
   await page.getByRole("button", { name: "Remove from favorites · Desert architecture" }).click();
   await expect(page.getByText("Desert architecture")).toHaveCount(0);
@@ -157,7 +158,7 @@ test("brand kit saves locally and survives a reload", async ({ page }) => {
 });
 
 test("campaign generator builds consistent drafts for the chosen placements", async ({ page }) => {
-  await page.addInitScript(() => window.localStorage.setItem("filuma-brand-v1", JSON.stringify({
+  await page.addInitScript(() => window.localStorage.setItem("filuma:v2:guest:filuma-brand-v1", JSON.stringify({
     name: "Nile Studio", tagline: "Made for the city", audience: "young professionals in Cairo",
     tone: "premium", colors: { primary: "#B7A7FF", secondary: "#68E9F5", accent: "#090A10" },
     fonts: { heading: "Inter", body: "Inter" }, cta: "Shop the drop", keywords: ["linen"], avoid: ["neon"],

@@ -1,5 +1,6 @@
 "use client";
 
+import { scopedFetch, useBrowserScope, identityChanged, type BrowserScope } from "./browser-scope";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import { FlaskConical, Sparkles } from "lucide-react";
@@ -47,11 +48,12 @@ const stateLabels: Record<State, readonly [string, string]> = {
   canceled: ["Canceled · credits returned", "تم الإلغاء · تم رد الرصيد"], review: ["Needs review · credits held", "يحتاج مراجعة · الرصيد محجوز"],
 };
 
-async function api<T>(path: string, body?: Record<string, unknown>): Promise<T> {
-  const response = await fetch(path, body ? {
+async function api<T>(scope:BrowserScope,path: string, body?: Record<string, unknown>): Promise<T> {
+  const response = await scopedFetch(scope,path, body ? {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
   } : undefined);
   const result = await response.json();
+  scope.signal.throwIfAborted();
   if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : "unavailable");
   return result;
 }
@@ -75,6 +77,7 @@ function GenerationPanel({ children, locale, initialModel, invalidConfirmation, 
   children?: React.ReactNode; locale: Locale; initialModel: ModelId; invalidConfirmation: boolean; studio?: "Image" | "Video"; editor?: boolean; initialProject: string; draft?: { prompt: string; ratio: string };
 }) {
   const t = (en: string, ar: string) => pick(locale, en, ar);
+  const scope=useBrowserScope();
   const [summary, setSummary] = useState<WorkspaceSummary>();
   const [loading, setLoading] = useState(!reviewOnly);
   const [signedOut, setSignedOut] = useState(false);
@@ -96,7 +99,7 @@ function GenerationPanel({ children, locale, initialModel, invalidConfirmation, 
   const refresh = useCallback(async (signal?: AbortSignal) => {
     if (reviewOnly) return;
     try {
-      const next = await api<WorkspaceSummary>("/api/generation");
+      const next = await api<WorkspaceSummary>(scope,"/api/generation");
       if (signal?.aborted) return;
       setSummary(next);
       setSignedOut(false);
@@ -110,7 +113,7 @@ function GenerationPanel({ children, locale, initialModel, invalidConfirmation, 
     } finally {
       if (!signal?.aborted) setLoading(false);
     }
-  }, []);
+  }, [scope]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -140,9 +143,9 @@ function GenerationPanel({ children, locale, initialModel, invalidConfirmation, 
     const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
     const kind = submitter?.value === "signup" ? "signup" : "login";
     void action(async () => {
-      await api("/api/account", { action: kind, email: data.get("email"), password: data.get("password") });
+      await api(scope,"/api/account", { action: kind, email: data.get("email"), password: data.get("password") });
       if (kind === "signup") setMessage(t("Check your inbox for the confirmation link.", "راجع بريدك لفتح رابط التأكيد."));
-      else await refresh();
+      else identityChanged();
     });
   }
 
@@ -151,7 +154,7 @@ function GenerationPanel({ children, locale, initialModel, invalidConfirmation, 
     const form = event.currentTarget;
     const name = new FormData(form).get("name");
     void action(async () => {
-      const next = await api<{ id: string }>("/api/generation", { action: "project", name });
+      const next = await api<{ id: string }>(scope,"/api/generation", { action: "project", name });
       form.reset();
       setOffer(undefined);
       setProject(next.id);
@@ -175,7 +178,7 @@ function GenerationPanel({ children, locale, initialModel, invalidConfirmation, 
           && reference.file.size === file.size && reference.file.lastModified === file.lastModified)) {
           referenceId = reference.id;
         } else {
-          const result = await fetch("/api/files?" + new URLSearchParams({ name: file.name, purpose: "reference" }), {
+          const result = await scopedFetch(scope,"/api/files?" + new URLSearchParams({ name: file.name, purpose: "reference" }), {
             method: "POST", headers: { "Content-Type": file.type }, body: file,
           });
           const uploaded = await result.json();
@@ -185,7 +188,7 @@ function GenerationPanel({ children, locale, initialModel, invalidConfirmation, 
           setReference({ file, id: referenceId });
         }
       }
-      const next = await api<QuoteSummary>("/api/generation", {
+      const next = await api<QuoteSummary>(scope,"/api/generation", {
         action: "quote", modelId: chosen, projectId, referenceId, referenceConsent: data.get("consent") === "on",
         prompt: data.get("prompt"), ratio: data.get("ratio"),
         seed: data.get("seed") || undefined, negativePrompt: data.get("negativePrompt") || undefined,
@@ -200,14 +203,14 @@ function GenerationPanel({ children, locale, initialModel, invalidConfirmation, 
     await action(async () => {
       const base = variation.seed ?? Math.floor(Math.random() * 1000000);
       for (let index = 1; index <= 3; index += 1) {
-        const next = await api<QuoteSummary>("/api/generation", {
+        const next = await api<QuoteSummary>(scope,"/api/generation", {
           action: "quote", modelId: variation.modelId, projectId: variation.projectId,
           prompt: variation.prompt, ratio: variation.ratio, referenceId: variation.referenceId,
           referenceConsent: Boolean(variation.referenceId),
           seed: advancedCapabilities[variation.modelId].seed ? base + index : undefined,
         });
         if (next.credits!==offer.credits) throw new Error("quote_expired");
-        await api("/api/generation", { action: "submit", quoteId: next.id, idempotencyKey: crypto.randomUUID() });
+        await api(scope,"/api/generation", { action: "submit", quoteId: next.id, idempotencyKey: crypto.randomUUID() });
       }
       setVariation(undefined);
       setMessage(t("Three variations queued. Each reserves its own credits.", "تمت إضافة ٣ تنويعات للطابور، كل واحدة تحجز رصيدها."));
@@ -242,11 +245,8 @@ function GenerationPanel({ children, locale, initialModel, invalidConfirmation, 
         <div className="toolbar generation-balance">
           <p>{t("Available", "متاح")} <strong>{number.format(summary.credits.available)}</strong> · {t("Reserved", "محجوز")} <strong>{number.format(summary.credits.reserved)}</strong></p>
           <button className="button secondary" type="button" disabled={pending} onClick={() => void action(async () => {
-            await api("/api/account", { action: "logout" });
-            setOffer(undefined);
-            setReference(undefined);
-            setProject("");
-            await refresh();
+            await api(scope,"/api/account", { action: "logout" });
+            identityChanged();
           })}>{t("Sign out", "خروج")}</button>
         </div>
         <form className="panel project-form" onSubmit={addProject}>
@@ -289,7 +289,7 @@ function GenerationPanel({ children, locale, initialModel, invalidConfirmation, 
             {offer ? <>
               <p>{number.format(offer.credits)} {t("credits", "رصيد")} · {t("Expires", "ينتهي")} {new Date(offer.expiresAt).toLocaleTimeString(locale)}</p>
               <button className="button primary" type="button" disabled={pending || summary.credits.available < offer.credits} onClick={() => void action(async () => {
-                await api("/api/generation", { action: "submit", quoteId: offer.id, idempotencyKey: offer.idempotencyKey });
+                await api(scope,"/api/generation", { action: "submit", quoteId: offer.id, idempotencyKey: offer.idempotencyKey });
                 setOffer(undefined);
                 setMessage(t("Request queued.", "تمت إضافة الطلب للطابور."));
                 await refresh();
@@ -327,12 +327,12 @@ function GenerationPanel({ children, locale, initialModel, invalidConfirmation, 
                 </div>}
                 {(job.state === "failed" || job.state === "canceled") && chosen && <button className="button secondary" disabled={pending}
                   onClick={() => void action(async () => {
-                    const next = await api<QuoteSummary>("/api/generation", { action: "retry", jobId: job.id });
+                    const next = await api<QuoteSummary>(scope,"/api/generation", { action: "retry", jobId: job.id });
                     setOffer({ ...next, idempotencyKey: crypto.randomUUID() });
                     setMessage(t("Review the fresh quote before sending another request.", "راجع عرض التكلفة الجديد قبل ما تبعت طلب تاني."));
                   })}>{t("Quote again", "اطلب عرض جديد")}</button>}
                 {job.state === "reserved" && <button className="button secondary" type="button" disabled={pending} onClick={() => void action(async () => {
-                  await api("/api/generation", { action: "cancel", jobId: job.id });
+                  await api(scope,"/api/generation", { action: "cancel", jobId: job.id });
                   await refresh();
                 })}>{t("Cancel", "ألغِ الطلب")}</button>}
               </li>;

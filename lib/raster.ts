@@ -31,12 +31,15 @@ export function encode(canvas:HTMLCanvasElement, format:Format, quality:number) 
   });
 }
 
-export function download(blob:Blob,name:string) {
+export function download(signal:AbortSignal,blob:Blob,name:string) {
+  signal.throwIfAborted();
   const link = document.createElement("a");
   link.download=name;
   link.href=URL.createObjectURL(blob);
   link.click();
-  setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+  const release=()=>{URL.revokeObjectURL(link.href);signal.removeEventListener("abort",release);};
+  signal.addEventListener("abort",release,{once:true});
+  setTimeout(release,30000);
 }
 
 function renderText(ctx:CanvasRenderingContext2D,l:Layer) {

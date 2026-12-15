@@ -42,7 +42,7 @@ test("image composition, local reference, model pricing and demo history", async
 
 test("video brand direction and advanced settings persist in a project", async ({ page }) => {
   await page.goto("/en/projects");
-  await page.evaluate(() => localStorage.setItem("filuma-brand-v1", JSON.stringify({
+  await page.evaluate(() => localStorage.setItem("filuma:v2:guest:filuma-brand-v1", JSON.stringify({
     name: "Nile Studio", tagline: "Made for the city", audience: "young professionals in Cairo",
     tone: "premium", colors: { primary: "#B7A7FF", secondary: "#68E9F5", accent: "#090A10" },
     fonts: { heading: "Inter", body: "Inter" }, cta: "Shop the drop", keywords: ["linen"], avoid: ["neon"],

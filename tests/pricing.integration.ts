@@ -7,6 +7,13 @@ import { POST } from "../app/api/estimates/route";
 import { money } from "../lib/commerce";
 import { historicalPreview, piastres, simulateLock, simulateRenewal, snapshot } from "../lib/server/fx";
 assert.deepEqual(plans.map(p=>[p.usd,p.credits]),[[0,0],[9,900],[19,1900],[39,3900],[99,9900]]);
+assert.deepEqual(plans.map(p=>[p.dailyJobs,p.parallel]),[[10,1],[15,1],[30,1],[60,2],[120,3]]);
+assert.deepEqual(plans[0].capabilities,{access:"restricted",maxImage:"1024",videoAudio:false});
+assert.equal(plans[0].welcomeCredits,40);
+for(const plan of plans.slice(1)){
+  assert.deepEqual(plan.capabilities,{access:"approved",maxImage:"model",videoAudio:"model",duration:"model",quality:"model",rates:"shared"});
+  assert.equal(plan.welcomeCredits,0);
+}
 const start=snapshot.asOf;
 const preview=historicalPreview();
 assert.deepEqual(Object.values(preview.amounts),[48900,103200,211800,537600,65200,298700,814500]);

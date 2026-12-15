@@ -1,5 +1,6 @@
 "use client";
 
+import { useBrowserScope } from "./browser-scope";
 import { useState, type FormEvent } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
@@ -43,6 +44,7 @@ function BrandForm({ locale, initial, initialMedia, save, mode, error }: {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const router = useRouter();
+  const scope=useBrowserScope();
   const [media, setMedia] = useState(initialMedia);
   const [layout, setLayout] = useState(0);
   const [uploading, setUploading] = useState(false);
@@ -67,7 +69,7 @@ function BrandForm({ locale, initial, initialMedia, save, mode, error }: {
     if (!saved) return setMessage(t("Save failed. Check your storage and try again.", "تعذر الحفظ. تحقق من مساحة التخزين وحاول مجددًا."));
     setMessage(t("Brand kit saved.", "تم حفظ هوية العلامة."));
     if (destination === "campaign") router.push(href(locale,"campaign"));
-    if (destination === "studio") router.push(imageDraft(locale,preview,"1:1"));
+    if (destination === "studio") router.push(imageDraft(scope,locale,preview,"1:1"));
   }
 
   async function copy(value: string, key: string) {

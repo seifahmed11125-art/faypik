@@ -2,6 +2,8 @@
 
 import { useMemo, useSyncExternalStore } from "react";
 
+import { storageKey, useBrowserScope } from "../components/browser-scope";
+
 const changed = "filuma:storage";
 
 function subscribe(notify: () => void) {
@@ -13,9 +15,9 @@ function subscribe(notify: () => void) {
   };
 }
 
-function read(key: string, legacyKey?: string) {
+function read(key: string) {
   try {
-    return localStorage.getItem(key) ?? (legacyKey ? localStorage.getItem(legacyKey) : null) ?? "[]";
+    return localStorage.getItem(key) ?? "[]";
   } catch {
     return "[]";
   }
@@ -30,13 +32,16 @@ export function parseList<T>(raw: string, isItem: (item: unknown) => item is T):
   }
 }
 
-export function useLocalList<T>(key: string, isItem: (item: unknown) => item is T, legacyKey?: string) {
-  const raw = useSyncExternalStore(subscribe, () => read(key, legacyKey), () => "[]");
+export function useLocalList<T>(name: string, isItem: (item: unknown) => item is T) {
+  const scope=useBrowserScope();
+  const key=storageKey(scope,name);
+  const raw = useSyncExternalStore(subscribe, () => scope.owner==="guest" && !scope.signal.aborted ? read(key) : "[]", () => "[]");
   const items = useMemo(() => parseList(raw, isItem), [raw, isItem]);
 
   function update(change: (previous: T[]) => T[]) {
     try {
-      const current = parseList(read(key, legacyKey), isItem);
+      if(scope.owner!=="guest" || scope.signal.aborted) return false;
+      const current = parseList(read(key), isItem);
       localStorage.setItem(key, JSON.stringify(change(current)));
       window.dispatchEvent(new Event(changed));
       return true;
