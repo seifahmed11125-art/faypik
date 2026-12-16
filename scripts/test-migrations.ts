@@ -89,7 +89,7 @@ async function main() {
 
     const files = (await readdir(migrationsDir)).filter((name) => name.endsWith(".sql")).sort();
     console.log("migrations:", files.join(", "));
-    assert(files.length === 14, "expected fourteen migrations");
+    assert(files.length === 15, "expected fifteen migrations");
     const planMigration = files[5];
 
     // ---- Path 1: fresh database -------------------------------------------------
@@ -217,7 +217,18 @@ async function main() {
       values ($1,$2,'test','legacy-sub','legacy-tx','pro','active', now() + interval '20 days')`, [legacyWorkspace.rows[0].id, order.rows[0].id]);
     await upgrade.query("insert into private.commercial_accounts (workspace_id, generation_paused) values ($1, false)", [legacyWorkspace.rows[0].id]);
 
-    for (const file of files.slice(files.indexOf(planMigration))) await runFile(upgrade,file);
+    for (const file of files.slice(files.indexOf(planMigration),-1)) await runFile(upgrade,file);
+    await upgrade.query(`with p as (
+      insert into private.workers_ai_permits(account_hash,workspace_id,operator_id,preset,free_verified,
+        observed_at,remaining_floor,shared_reserve,max_neurons,evidence_ref)
+      values(repeat('a',64),$1,$2,'flux-schnell-4-v1',true,now(),9000,200,500,'fixture')
+      returning id,account_hash,workspace_id,max_neurons)
+      insert into private.workers_ai_runs(permit_id,account_hash,workspace_id,reserved)
+        select id,account_hash,workspace_id,max_neurons from p`,[legacyWorkspace.rows[0].id,legacyUser.rows[0].id]);
+    await runFile(upgrade,files[files.length-1]);
+    assert(await scalar(upgrade,`select count(*)::text as value from private.workers_ai_runs r
+      join private.workers_ai_permits p on p.id=r.permit_id where p.preset='flux-schnell-4-v1'
+        and r.state='running' and r.reserved=500`)==="1","existing Schnell reservation preserved");
 
     assert(await scalar(upgrade, "select plan_id as value from private.billing_subscriptions where provider_subscription_id = 'legacy-sub'") === "starter", "subscription plan migrated pro → starter");
     assert(await scalar(upgrade, "select entitlement as value from private.billing_orders where provider_order_id = 'legacy-order'") === "starter", "order entitlement migrated pro → starter");
