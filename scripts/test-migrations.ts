@@ -126,6 +126,11 @@ async function main() {
     const runtimeSql = await readFile(join(root, "supabase/ops/runtime-role.sql"), "utf8");
     await client.query(runtimeSql);
     await client.query("create role runtime_login login password 'runtime-pass' in role faypik_runtime");
+    if (process.argv.includes("--klein-rehearsal")) {
+      const { rehearse }=await import("../tests/klein-benchmark.integration");
+      await rehearse(client,PORT);
+      return; // isolated fixture only, then normal cluster teardown
+    }
     if (process.argv.includes("--security")) {
       const {securityTests}=await import("../tests/launch.integration");
       await securityTests(client,PORT);
