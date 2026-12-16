@@ -10,11 +10,12 @@ import { modelCredits } from "../lib/pricing";
 import { modelTrack } from "../lib/selector";
 import { href, pick, type Locale } from "../lib/routes";
 import { Generation } from "./generation";
-import { Portrait } from "./portrait";
+import { ImageTools } from "./image-tools";
+import { imageTools,loopback,toolLink,utilities,utility } from "../lib/image-tool-registry";
 import "./tool-gallery.css";
 
 const subscribe = () => () => {};
-const localPreview = () => ["localhost","127.0.0.1","[::1]"].includes(location.hostname);
+
 
 type Copy = [string,string];
 const groups={
@@ -34,7 +35,7 @@ const features:Tool[]=[
 const tools:Tool[]=[
   {name:["AI Commercials","إعلانات بالذكاء الاصطناعي"],detail:["Turn a product brief into a video spot.","حوّل موجز المنتج إلى إعلان فيديو."],groups:["marketing","video"],art:"hero-monolith",icon:Clapperboard,planned:true},
   {effect:"background",name:["Background removal","إزالة الخلفية"],detail:["Separate a subject for compositing.","افصل العنصر الأساسي لدمجه في تصميم."],groups:["editing","image","photo"],art:"concept-0",icon:ScanLine,model:"birefnet"},
-  {effect:"image-upscaling",name:["Image upscaling","رفع دقة الصورة"],detail:["Enlarge fine details up to 4×.","كبّر التفاصيل الدقيقة حتى أربعة أضعاف."],groups:["editing","image"],art:"concept-3",icon:Maximize,model:"aura-sr"},
+  {effect:"image-upscaling",name:["Image upscaling","رفع دقة الصورة"],detail:["AI enhancement is currently unavailable.","التحسين بالذكاء الاصطناعي غير متاح حاليًا."],groups:["editing","image"],art:"concept-3",icon:Maximize,model:"aura-sr"},
   {effect:"motion",name:["Motion Control","التحكم بالحركة"],detail:["Map a motion path onto a scene.","ارسم مسار الحركة داخل المشهد."],groups:["video","editing"],art:"concept-7.svg",icon:Move,planned:true},
   {name:["Image editor","محرّر الصور"],detail:["Restyle a reference with a prompt.","غيّر أسلوب صورة مرجعية بوصف نصي."],groups:["editing","image"],art:"concept-4",icon:Paintbrush,model:"flux-edit"},
   {name:["Creative Canvas","لوحة التصميم"],detail:["Layer images, logos and bilingual type.","رتّب الصور والشعارات والنصوص العربية والإنجليزية."],groups:["design","marketing"],art:"concept-6.svg",icon:Layers,local:"canvas"},
@@ -53,15 +54,11 @@ const tools:Tool[]=[
   {name:["Image colorization","تلوين الصور"],detail:["Add color to monochrome photos.","أضف الألوان إلى الصور بالأبيض والأسود."],groups:["editing","image"],art:"concept-5",icon:Palette,planned:true},
 ];
 
-const candidates=[
-  ["MODNet","Portrait cutouts","عزل الأشخاص","6.63 MB","Apache-2.0"],
-  ["Swin2SR","2× enlargement","تكبير مرتين","21.5 MB","Apache-2.0"],
-  ["BiRefNet Lite","Subject cutouts","عزل العناصر","115 MB","MIT"],
-] as const;
-const filters={all:["All tools","كل الأدوات"],...groups,free:["Free Tools","أدوات مجانية"],cloud:["Sandbox","الاختبار"],planned:["Planned","مخطط"]} as const;
+const filters={all:["All tools","كل الأدوات"],...groups,free:["Free Tools","أدوات مجانية"],cloud:["Sandbox","الاختبار"],unavailable:["Unavailable","غير متاح"],planned:["Planned","مخطط"]} as const;
 type Filter=keyof typeof filters;
 
 function category(tool:Tool) {
+  if("model" in tool && tool.model==="aura-sr")return imageTools.upscale.status;
   return "local" in tool ? "free" : "model" in tool ? "cloud" : "planned";
 }
 
@@ -69,7 +66,7 @@ function destination(locale:Locale,tool:Tool) {
   if ("local" in tool) return href(locale,tool.local);
   if ("planned" in tool) return;
   const model=models[tool.model];
-  if (model.reference) return href(locale,"tools",{model:tool.model});
+  if (model.reference) return href(locale,"tools",{model:tool.model,...(tool.model==="birefnet"?{mode:"sandbox"}:{})});
   return href(locale,model.kind==="Video"?"video":"image",{
     view:"draft",model:model.label,...(tool.draft?{art:String(tool.draft),ratio:tool.draft===8?"16:9":"4:5"}:{}),
   });
@@ -81,19 +78,20 @@ function ToolCard({locale,tool,featured=false}:{locale:Locale;tool:Tool;featured
   const Icon=tool.icon;
   const Heading=featured?"h2":"h3";
   const src="/art/"+tool.art+(tool.art.endsWith(".svg")?"":".avif");
+  const offline=category(tool)==="unavailable";
   const content=<>
     <div className="tg-art" data-effect={tool.effect}>
       <Image fill src={src} alt="" sizes="(max-width:640px) 90vw, (max-width:1100px) 46vw, 30vw" loading={featured?"eager":"lazy"}/>
       {(Icon===Maximize||Icon===Palette||Icon===Frame||Icon===Pencil||Icon===Sun) &&
         <Image fill src={src} alt="" sizes="(max-width:640px) 90vw, 28vw"/>}
       <span><Icon size={15}/>{featured?tool.groups.includes("video")?t("Still · motion study","صورة بحركة توضيحية"):t("Image draft","مسودة صورة"):
-        "local" in tool?t("Free · Local","مجاني · محلي"):"planned" in tool?t("Planned","مخطط"):models[tool.model].reference?t("Sandbox","اختبار"):t("Studio draft","مسودة")}</span>
+        offline?t("Unavailable","غير متاح"):"local" in tool?t("Free · Local","مجاني · محلي"):"planned" in tool?t("Planned","مخطط"):models[tool.model].reference?t("Sandbox","اختبار"):t("Studio draft","مسودة")}</span>
     </div>
     <div className="tg-copy">
       <Heading>{t(...tool.name)} {url && !featured && <ArrowUpRight size={18}/>}</Heading>
       <p>{t(...tool.detail)}</p>
       {featured?<span>{t("Open Studio draft","افتح مسودة الاستوديو")} <ArrowUpRight size={16}/></span>:
-        "model" in tool ? <>
+        offline?<strong>{t("View availability","عرض الحالة")}</strong>:"model" in tool ? <>
         <strong><bdi>{modelTrack[tool.model]} · {models[tool.model].label}</bdi> · {t("Sandbox","اختبار")} {models[tool.model].sandboxCredits} {t("cr","رصيد")}</strong>
         <small>{t("Paid cloud estimate","تقدير السحابة المدفوعة")} · {modelCredits[tool.model]} {t("credits / output","رصيد لكل نتيجة")}</small>
       </> : "local" in tool && <strong>{t("Local · 0 credits · no upload","محلي · دون رصيد أو رفع")}</strong>}
@@ -106,8 +104,26 @@ export function ToolGallery({locale}:{locale:Locale}) {
   const t=(en:string,ar:string)=>pick(locale,en,ar);
   const query=useSearchParams();
   const [search,setSearch]=useState("");
-  const local=useSyncExternalStore(subscribe,localPreview,()=>false);
-  if(local && query.get("model")==="modnet") return <Portrait locale={locale}/>;
+  const local=useSyncExternalStore(subscribe,loopback,()=>false);
+  const model=query.get("model");
+  if(utility(query.get("tool"))) return <ImageTools locale={locale}/>;
+  if((model==="modnet" || (model==="birefnet" && query.get("mode")!=="sandbox")) && local) return <ImageTools locale={locale} portrait/>;
+  if(model==="modnet" || model==="aura-sr"){
+    const up=model==="aura-sr";
+    const info=up?imageTools.upscale:imageTools.portrait;
+    return <section className="tg">
+      <Link className="tg-back" href={href(locale,"tools")}><ArrowLeft size={16}/>{t("All tools","كل الأدوات")}</Link>
+      <div className="tg-paused">
+        <Image src={"/art/"+info.art+".avif"} alt="" width={560} height={560}/>
+        <div><strong>{t("Unavailable","غير متاح")}</strong>
+          <h1>{t(info.name[0],info.name[1])}</h1>
+          <p>{up?t(...imageTools.upscale.detail):t("This experiment is available only in the local preview.","هذه التجربة متاحة في المعاينة المحلية فقط.")}</p>
+          {up && <Link className="button primary" href={toolLink(locale,"resize")}>{t("Open Resize · no AI","تغيير الحجم دون ذكاء اصطناعي")}<ArrowUpRight size={16}/></Link>}
+          <small>{t("Illustrative artwork","صورة توضيحية")}</small>
+        </div>
+      </div>
+    </section>;
+  }
   const section=query.get("section");
   const filter:Filter=section && Object.hasOwn(filters,section)?section as Filter:"all";
   const active=tools.find(tool=>"model" in tool && models[tool.model].reference && tool.model===query.get("model"));
@@ -115,21 +131,25 @@ export function ToolGallery({locale}:{locale:Locale}) {
     <Link className="tg-back" href={href(locale,"tools")}><ArrowLeft size={16}/>{t("All tools","كل الأدوات")}</Link>
     <h1>{t(...active.name)}</h1>
     <p className="notice">{t("Sandbox uses test samples. Check the workspace mode and quote before submitting.","يستخدم الاختبار عينات توضيحية. راجع وضع مساحة العمل والسعر قبل الإرسال.")}</p>
+    {model==="birefnet" && local && <Link className="tg-back" href={toolLink(locale,"portrait")}>{t("Use local portrait removal · no upload","عزل الأشخاص محليًا دون رفع")} <ArrowUpRight size={16}/></Link>}
     <Generation locale={locale} editor/>
   </>;
 
   const term=search.trim().toLowerCase();
   const featured=filter==="all"&&!term;
-  const matches=candidates.filter(row=>(!local || row[0]!=="MODNet") && row.join(" ").toLowerCase().includes(term));
-  const results=(featured?tools:[...features,...tools]).filter(tool=>
-    (filter==="all"||category(tool)===filter||tool.groups.some(group=>group===filter)) &&
-    [...tool.name,...tool.detail,"model" in tool?models[tool.model].label:"", "local" in tool?"free local":""].join(" ").toLowerCase().includes(term));
   const free=filter==="free";
-  const portrait=local && (free || (term!=="" && ["all","photo","editing","image"].includes(filter))) &&
-    "modnet portrait background removal cutout free عزل الأشخاص إزالة خلفية الصور الشخصية".includes(term);
+  const showLocal=free||["all","editing","image","photo"].includes(filter);
+  const ids=showLocal?[...(local?["portrait" as const]:[]),...(free||term?utilities:[])].filter(id=>{
+    const item=imageTools[id];
+    return [...item.name,...item.detail,id==="portrait"?"MODNet":"",id,"local free"].join(" ").toLowerCase().includes(term);
+  }):[];
+  const results=(featured?tools:[...features,...tools]).filter(tool=>
+    !(showLocal && (free||term) && "local" in tool && tool.local==="image-tools") && (filter==="all"||category(tool)===filter||tool.groups.some(group=>group===filter)) &&
+    [...tool.name,...tool.detail,"model" in tool?models[tool.model].label:"", "local" in tool?"free local":""].join(" ").toLowerCase().includes(term));
+  const total=results.length+ids.length;
   return <div className="tg">
     <div className="tg-head">
-      <h1>{free?t("FREE AI models & tools","نماذج وأدوات مجانية"):t("Creative tools","أدوات الإبداع")}</h1>
+      <h1>{free?t("Free tools","أدوات مجانية"):t("Creative tools","أدوات الإبداع")}</h1>
       <div className="searchbar"><Search size={17}/><input type="search" aria-label={t("Search tools","البحث في الأدوات")}
         value={search} placeholder={t("Search tools or models","ابحث عن أداة أو نموذج")} onChange={e=>setSearch(e.target.value)}/></div>
       <Link href={href(locale,"models")}>{t("Smart model selector","اختيار النموذج الذكي")} <ArrowUpRight size={16}/></Link>
@@ -142,17 +162,24 @@ export function ToolGallery({locale}:{locale:Locale}) {
         aria-label={key==="free"?t("Explore free tools","استكشف الأدوات المجانية"):undefined}
         onClick={()=>setSearch("")} href={href(locale,"tools",key==="all"?undefined:{section:key})}>{t(copy[0],copy[1])}</Link>)}
     </nav>
-    <h2 className="tg-heading">{free?t("Local tools","أدوات محلية"):t("Tool library","مكتبة الأدوات")} · {results.length+Number(portrait)}</h2>
+    <h2 className="tg-heading">{free?t("Local tools","أدوات محلية"):t("Tool library","مكتبة الأدوات")} · {total}</h2>
     <p className="tg-caption">{free?t("Processed on your device. No uploads or credits.","معالجة على جهازك دون رفع الصور أو استهلاك الرصيد."):t("Illustrative artwork. Sandbox uses samples. Paid generation requires live access and a server quote.","صور توضيحية. الاختبار يستخدم عينات. التوليد المدفوع يتطلب تفعيلًا وسعرًا من الخادم.")}</p>
-    {portrait && <Link className="portrait-link" href={href(locale,"tools",{model:"modnet"})}><ScanLine/>
-      <span>{t("Portrait background removal","إزالة خلفية الصور الشخصية")} · MODNet
-        <small>{t("Local experiment · 37 MB on first run · 0 credits","تجربة محلية · ٣٧ ميغابايت عند أول تشغيل · بلا رصيد")}</small></span><ArrowUpRight/></Link>}
-    <div className="tg-grid">{results.map(tool=><ToolCard key={tool.name[0]} tool={tool} locale={locale}/>)}</div>
-    {!portrait && !results.length && !(free && matches.length) && <p role="status" className="empty">{t("No tools match this search.","لا توجد أدوات مطابقة.")} <button className="button secondary" onClick={()=>setSearch("")}>{t("Clear search","مسح البحث")}</button></p>}
-    {free && matches.length>0 && <section className="tg-road">
-      <h2>{t("On-device AI · planned","ذكاء اصطناعي على الجهاز · مخطط")}</h2>
-      <p>{t("These candidates would need a one-time download and a device check. Sizes exclude runtime memory. No cloud fallback.","تتطلب هذه الخيارات تنزيلًا أوليًا وفحص توافق الجهاز. الأحجام لا تشمل ذاكرة التشغيل. لا يوجد تحويل تلقائي للسحابة.")}</p>
-      {matches.map(([name,en,ar,size,license])=><div key={name}><strong>{name}</strong><span>{t(en,ar)}</span><bdi>≈ {size}</bdi><small>{license}</small></div>)}
-    </section>}
+    <div className={free?"tg-local tg-free":"tg-local"}>{ids.map(id=>{
+      const item=imageTools[id],Glyph=item.icon;
+      return <Link key={id} href={toolLink(locale,id)} data-tool={id} className={id==="portrait"?"tg-local-card portrait-link":"tg-local-card"}>
+        <Image src={"/art/"+item.art+".avif"} alt="" fill sizes="(max-width:700px) 90vw, 32vw"/>
+        <span><Glyph size={17}/>{id==="portrait"?t("Experimental · MODNet","تجريبي · MODNet"):t("Local","محلي")}</span>
+        {free && id==="crop" && <i className="tg-frame" aria-hidden="true"/>}
+        <h3>{t(item.name[0],item.name[1])} <ArrowUpRight size={18}/></h3>
+        <p>{id==="portrait"?t("People only · transparent PNG · 37 MB first run","للأشخاص فقط · PNG شفافة · ٣٧ ميغابايت أول مرة"):
+          id==="compress"?t("Sample at 60% quality · 19.0 → 10.3 KiB","مثال بجودة ٦٠٪ · من ١٩ إلى ١٠٫٣ كيلوبايت"):
+          id==="resize"?t("Fit or fill a pixel size · no AI","احتواء أو ملء الأبعاد دون ذكاء اصطناعي"):
+          id==="crop"?t("Drag to frame · 1:1, 4:5, 16:9 or 9:16","حدّد الإطار بالسحب أو اختر نسبة جاهزة"):
+          t(item.detail[0],item.detail[1])}</p>
+      </Link>;
+    })}{free && results.map(tool=><ToolCard key={tool.name[0]} tool={tool} locale={locale}/>)}</div>
+    <div className="tg-grid">{!free && results.map(tool=><ToolCard key={tool.name[0]} tool={tool} locale={locale}/>)}</div>
+    {!total && <p role="status" className="empty">{t("No tools match this search.","لا توجد أدوات مطابقة.")} <button className="button secondary" onClick={()=>setSearch("")}>{t("Clear search","مسح البحث")}</button></p>}
+
   </div>;
 }

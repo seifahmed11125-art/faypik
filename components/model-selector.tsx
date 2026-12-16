@@ -1,5 +1,6 @@
 "use client";
 
+import {imageTools,toolLink} from "../lib/image-tool-registry";
 import Link from "next/link";
 import Image from "next/image";
 import { useState } from "react";
@@ -28,6 +29,7 @@ export function SmartModelSelector({locale, live=[]}:{locale:Locale;live?:ModelI
   const [reference,setReference]=useState(false);
   const credits=budget==='' ? NaN : Number(budget);
   const result=recommend(intent,quality,credits,Number(count),reference);
+  const unavailable=result?.id==="aura-sr" && imageTools.upscale.status==="unavailable";
   const local=intent==="resize" ? "image-tools" : "canvas";
   const track=result?.track ?? "FREE";
   const cost=result?.cost;
@@ -65,11 +67,11 @@ export function SmartModelSelector({locale, live=[]}:{locale:Locale;live?:ModelI
     </div>
     <div className="match-result" aria-live="polite">
       <Image src={`/art/${art}.avif`} alt="" fill loading="eager" sizes="(max-width:980px) 93vw, 46vw"/>
-      <small>{track} · {result ? live.includes(result.id) ? t("Live-enabled","مفعّل فعليًا") : t("Sandbox-supported","يدعم الاختبار") : t("Local","محلي")} · {t("Illustrative art","صورة توضيحية")}</small>
-      {!result ? <>
+      <small>{track} · {unavailable?t("Unavailable","غير متاح"):result ? live.includes(result.id) ? t("Live-enabled","مفعّل فعليًا") : t("Sandbox-supported","يدعم الاختبار") : t("Local","محلي")} · {t("Illustrative art","صورة توضيحية")}</small>
+      {unavailable ? <><h3>{t(...imageTools.upscale.name)}</h3><p>{t(...imageTools.upscale.detail)}</p><StudioLink id="aura-sr" locale={locale}/></> : !result ? <>
         <h3>{local==="canvas"?t("Creative Canvas","لوحة التصميم"):t("Free image tools","أدوات الصور المجانية")}</h3>
         <p>{t("Edit locally without a model, upload or credit spend.","حرّر محليًا بدون نموذج أو رفع أو استهلاك رصيد.")}</p>
-        <Link className="button primary" href={href(locale,local)}>{t("Open free tool","افتح الأداة المجانية")}<ArrowUpRight size={16}/></Link>
+        <Link className="button primary" href={local==="image-tools"?toolLink(locale,"resize"):href(locale,local)}>{t("Open free tool","افتح الأداة المجانية")}<ArrowUpRight size={16}/></Link>
       </> : <>
         <h3>{result.name}</h3>
         <p>{models[result.id].reference ? t("Requires a reference image.","يتطلب صورة مرجعية.") :
@@ -105,6 +107,11 @@ export function StudioLink({ id, locale, recommended=false, count, onCount, draf
   const [ratio,setRatio]=useState<string>(model.ratios[0]);
   const [localCount,setLocalCount]=useState("1");
   const outputs=count ?? localCount;
+  if(id==="aura-sr"||id==="birefnet")return <div className="engine-launch">
+    <Link className="button secondary" href={id==="aura-sr"?toolLink(locale,"upscale"):href(locale,"tools",{model:id,mode:"sandbox"})}>
+      {id==="aura-sr"?t("AI upscaling unavailable","رفع الدقة غير متاح"):t("Open Sandbox · samples","الاختبار · عينات")} <ArrowUpRight size={15}/>
+    </Link>
+  </div>;
   return <div className="engine-launch">
     <label>{t("Ratio","الأبعاد")}<select dir="ltr" value={ratio} onChange={e=>setRatio(e.target.value)}>
       {model.ratios.map(r=><option key={r}>{r}</option>)}

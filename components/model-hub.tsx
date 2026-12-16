@@ -7,6 +7,7 @@ import { advancedCapabilities, isModel, models, type ModelId, type WorkspaceSumm
 import { allModels, type ModelEntry } from "../lib/models";
 import { modelCredits } from "../lib/pricing";
 import { pick, type Locale } from "../lib/routes";
+import {imageTools} from "../lib/image-tool-registry";
 import { modelTrack } from "../lib/selector";
 import { SmartModelSelector, StudioLink } from "./model-selector";
 import "./discovery.css";
@@ -16,6 +17,7 @@ const shortlist = new Set(["FLUX 3 Klein","Seedream 5.5","Nano Banana 2.1","GPT 
   "Recraft V4.1 Vector","Wan 3.0 Prime","Veo 3.1 Fast","Kling 4.0 Flash"]);
 const covers: Record<ModelId, number> = { "flux-schnell": 1, "wan-22": 5, "flux-edit": 4, birefnet: 2, "aura-sr": 3 };
 const labels = {
+  unavailable: ["Unavailable", "غير متاح"],
   sandbox: ["Sandbox-supported", "يدعم الاختبار"],
   live: ["Live-enabled", "مفعّل فعليًا"],
   planned: ["Planned", "مخطط"],
@@ -42,7 +44,7 @@ function ModelCard({ entry, access, locale, index }: { entry: ModelEntry; access
       <small>{entry.developer} · {t("Quality tier", "فئة الجودة")} {t(entry.tier, tier ?? entry.tier)}</small>
       <h3>{entry.name}</h3>
       <p>{id ? capability[models[id].operation] : <bdi>{entry.usage}</bdi>}</p>
-      {id ? <>
+      {id && access==="unavailable" ? <StudioLink locale={locale} id={id}/> : id ? <>
         <div className="engine-tags">
           <span>{modelTrack[id]}</span>
           {models[id].reference && <span>{t("Reference", "مرجع")}</span>}
@@ -79,10 +81,11 @@ export function Models({ locale }: { locale: Locale }) {
   }, []);
   function access(entry: ModelEntry): Access {
     if (entry.status !== "available" || !isModel(entry.key)) return "planned";
+    if (entry.key === "aura-sr") return imageTools.upscale.status;
     return live.includes(entry.key) ? "live" : "sandbox";
   }
   const visible = allModels.filter(entry =>
-    ((scope === "shortlist" && shortlist.has(entry.name)) || scope === "all" || (scope === "supported" ? access(entry) !== "planned" : access(entry) === scope))
+    ((scope === "shortlist" && shortlist.has(entry.name)) || scope === "all" || (scope === "supported" ? !["planned","unavailable"].includes(access(entry)) : access(entry) === scope))
     && (kind === "All" || kind === entry.kind)
     && [entry.name, entry.developer, entry.usage, entry.tier].join(" ").toLowerCase().includes(search.trim().toLowerCase()));
 

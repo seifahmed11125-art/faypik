@@ -57,12 +57,17 @@ test("Free image tools preserve source proportions in Fit and Fill",async ({page
   await page.getByLabel("Output width").fill("400");
   await page.getByLabel("Output height").fill("200");
   await page.getByLabel("Output format").selectOption("png");
-  const result=page.locator(".ad-output canvas");
-  const alpha=()=>result.evaluate((c:HTMLCanvasElement)=>c.getContext("2d")!.getImageData(10,100,1,1).data[3]);
-  await page.getByRole("button",{name:"Process image"}).click();
-  await expect(result).toHaveAttribute("width","400");
-  expect(await alpha()).toBe(0);
+  const result=page.getByAltText("Output preview");
+  const alpha=()=>result.evaluate((img:HTMLImageElement)=>{
+    const c=document.createElement("canvas");c.width=400;c.height=200;
+    const ctx=c.getContext("2d")!;ctx.drawImage(img,0,0);
+    return ctx.getImageData(10,100,1,1).data[3];
+  });
+  await page.getByRole("button",{name:"Resize image"}).click();
+  await expect(result).toBeVisible();
+  await expect.poll(alpha).toBe(0);
+  await page.getByRole("button",{name:"Edit original"}).click();
   await page.getByRole("button",{name:"Fill",exact:true}).click();
-  await page.getByRole("button",{name:"Process image"}).click();
+  await page.getByRole("button",{name:"Resize image"}).click();
   await expect.poll(alpha).toBe(255);
 });

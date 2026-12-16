@@ -1,5 +1,25 @@
 # Filuma — HANDOVER
 
+## Milestone 5C.2 · Image fidelity and interaction fixes · 16 December 2026
+
+The viewer clips source and output independently and compares exact matching proportions only. Zoomed crops support explicit pan. The mobile result action stays above continuation controls. Changing transfer mode remounts the current tool to discard obsolete results. Scope and model gates unchanged.
+
+22 distinct focused cases passed across local runs. Lint, typecheck, one production build and credential checks passed. See backups/unified-tools-5C2-review/review.zip for evidence and the cumulative 5C patch. Physical devices and live accounts remain untested.
+
+## Milestone 5C.1 · Final tools refinement · 16 December 2026
+
+Local review on 32f08cb. Larger image preview, clearer comparison and result actions, mobile sticky controls, expandable precise crop settings and explicit transfer expiry recovery. Released temporary bitmap and canvas buffers and cleared obsolete references. No new models, providers, persistence or activation. Default lint excludes the two local research directories. All 134 checked project JS/TS files remain covered.
+
+14 focused Chrome tests passed across two runs, plus lint, typecheck, one build and credential checks. Scope tests use controlled identities. Review evidence and the cumulative patch are in backups/unified-tools-final-review. No commit or push.
+
+## Milestone 5C · Unified creative tools · 15 December 2026
+
+Local review only, based on 32f08cb. Open /en/tools?section=free. Dedicated crop, resize, compress, convert and loopback MODNet share a registry, viewport, settings and cancellable workflow. The AI upscaler stays unavailable. Existing sandbox samples are separate. No changes to model weights, worker integrity checks, commercial gates, backend or auth.
+
+Tool handoff uses a verified browser scope and same-tab memory with four entries and five-minute expiry. History can restore source images within those limits. Reload or identity loss requires reselection. Canvas saves use the existing scoped store. No migration. Local files and same-origin scripts remain part of the browser trust boundary.
+
+25 distinct focused Chrome tests passed including real WASM, PNG alpha, Canvas, RTL and mocked scope changes. Typecheck, one build and credential checks passed. Lint passed excluding local portrait and upscaler benchmark folders whose scripts break plain lint. Real Supabase smoke and physical device testing outstanding. See backups/unified-tools-review/report.md and review.zip for the file list, limitations, screenshots and recorded journey. Await independent review.
+
 ## Milestone 5A · Local portrait removal · 15 December 2026
 
 See [setup, licensing, measurements and limitations](docs/modnet.md). Loopback-only Free Tools experiment, full-precision MODNet. The smaller model lost clothing and props. No binaries or portraits in Git. Public release remains blocked on conversion provenance, redistribution review and broader device and portrait testing.

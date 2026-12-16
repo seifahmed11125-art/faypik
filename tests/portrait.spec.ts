@@ -25,7 +25,7 @@ test("real WASM portrait stays local, preserves alpha and size, and opens in sco
   await expect(page.getByAltText("Transparent cutout")).toBeVisible({timeout:30000});
   expect(loads.some(s=>s.endsWith("/model.onnx"))).toBe(true);
   await page.getByRole("slider").fill("50");
-  await page.getByRole("button",{name:"Solid preview"}).click();
+  await page.getByRole("button",{name:"White background"}).click();
   const next=page.waitForEvent("download");
   await page.getByRole("button",{name:"Download PNG"}).click();
   const file=await next;
@@ -53,14 +53,20 @@ test("aborting or changing account discards the running worker and blob URL",asy
     await expect(original).toBeVisible();
     const blob=await original.getAttribute("src");
     await page.getByRole("button",{name:"Remove background"}).click();
-    await expect(page.getByRole("button",{name:"Cancel and clear"})).toBeVisible();
-    if(cancel) await page.getByRole("button",{name:"Cancel and clear"}).click();
+    await expect(page.getByRole("button",{name:"Cancel"})).toBeVisible();
+    if(cancel){
+      await page.getByRole("button",{name:"Cancel"}).click();
+      await expect(original).toHaveAttribute("src",blob!);
+      await page.getByRole("button",{name:"Remove background"}).click();
+      await page.getByRole("button",{name:"Cancel"}).click();
+      await page.getByRole("button",{name:"Clear",exact:true}).click();
+    }
     else {
       owner="b".repeat(64);
       await page.evaluate(()=>window.dispatchEvent(new Event("focus")));
     }
     await expect(original).toHaveCount(0);
-    await expect(page.getByRole("button",{name:"Remove background"})).toBeDisabled();
+    await expect(page.getByRole("button",{name:"Remove background"})).toHaveCount(0);
     expect(await page.evaluate(u=>fetch(u!).then(()=>true,()=>false),blob)).toBe(false);
   }
 });

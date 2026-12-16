@@ -93,21 +93,24 @@ test("Campaign transfers logo, artwork, headline and precise LinkedIn dimensions
   await verifyDownload(page,"Export","png",1200,627);
 });
 
-test("Free tools crop, resize, compress and download locally",async ({page})=>{
-  await page.goto("/en/image-tools");
+test("Free tools crop, resize and download locally",async ({page})=>{
+  await page.goto("/en/image-tools?tool=crop");
   const picker=page.waitForEvent("filechooser");
   await page.getByRole("button",{name:"Choose image"}).click();
   await (await picker).setFiles("public/art/concept-1.webp");
-  await expect(page.locator(".ad-crop")).toBeVisible();
+  await expect(page.locator(".iw-crop")).toBeVisible();
+  await page.getByText("Exact crop coordinates").click();
   await page.getByLabel("Crop width").fill("300");
   await page.getByLabel("Crop height").fill("200");
+  await page.getByRole("button",{name:"Apply crop"}).click();
+  await page.locator(".iw-next button").filter({hasText:"Resize"}).click();
   await page.getByLabel("Output width").fill("150");
   await expect(page.getByLabel("Output height")).toHaveValue("100");
   await page.getByLabel("Output format").selectOption("jpeg");
   await page.getByRole("slider").press("ArrowLeft");
-  await page.getByRole("button",{name:"Process image"}).click();
-  await expect(page.getByRole("status")).toContainText("150 × 100");
-  await verifyDownload(page,"Download","jpeg",150,100);
+  await page.getByRole("button",{name:"Resize image"}).click();
+  await expect(page.locator(".iw-status")).toContainText("150 × 100");
+  await verifyDownload(page,"Download JPEG","jpeg",150,100);
 });
 
 test("Studio reference opens on Canvas and Arabic mobile tools fit",async ({page})=>{
@@ -120,7 +123,7 @@ test("Studio reference opens on Canvas and Arabic mobile tools fit",async ({page
   for(const path of ["canvas","image-tools"]){
     await page.goto("/ar/"+path);
     if(path==="canvas") await page.getByRole("button",{name:"نص",exact:true}).click();
-    await expect(page.locator(".artdesk")).toHaveCSS("direction","rtl");
+    await expect(page.locator(path==="canvas"?".artdesk":".iw")).toHaveCSS("direction","rtl");
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(360);
   }
 });

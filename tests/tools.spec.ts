@@ -21,11 +21,10 @@ test("free tools stay local and planned tools have no launch action",async({page
   page.on("request",r=>{ if (/\.onnx|\.safetensors|huggingface|fal\.ai/.test(r.url())) weights.push(r.url()); });
   await page.goto("/en/tools");
   await page.getByRole("link",{name:/Explore free tools/}).click();
-  await expect(page.locator(".tg-grid a")).toHaveCount(2);
-  await expect(page.locator(".tg-road")).toContainText("Swin2SR");
+  await expect(page.locator(".tg-free a")).toHaveCount(6);
   await expect(page.locator(".portrait-link")).toContainText("MODNet");
-  await expect(page.locator(".tg-road a,.tg-road button")).toHaveCount(0);
-  await expect(page.locator(".tg-grid a").last()).toHaveAttribute("href","/en/image-tools");
+  await expect(page.locator('.tg-free a[href="/en/image-tools?tool=resize"]')).toHaveCount(1);
+  await expect(page.locator(".tg-free")).not.toContainText(/Swin2SR|AuraSR|BiRefNet/);
   await page.getByRole("link",{name:"Planned",exact:true}).click();
   await expect(page.locator(".tg-grid")).toContainText("Generative fill");
   await expect(page.locator(".tg-grid a")).toHaveCount(0);
