@@ -17,6 +17,7 @@ import { ModelMark, StudioModels, useStudioEstimate } from "./studio-models";
 import { modelCredits } from "../lib/pricing";
 import { href, pick, type Locale } from "../lib/routes";
 import { useBrandKit } from "./brand-store";
+import { PromptEnhancer } from "./prompt-enhancer";
 import { WorkersPanel } from "./workers-panel";
 import "./creative-studio.css";
 
@@ -202,6 +203,8 @@ export function CreativeStudio({ locale, kind, initial, requestedModel, onEdit, 
         <textarea id="creative-prompt" name="prompt" required rows={4} dir="auto" maxLength={4000} value={prompt}
           placeholder={video?t("Describe the scene, camera movement and action…","صِف المشهد وحركة الكاميرا والأحداث…"):t("Describe your subject, setting and lighting…","صِف العنصر والمكان والإضاءة…")}
           onChange={e=>edit({prompt:e.target.value})}/>
+        {!video && needsPrompt(model) && <PromptEnhancer locale={locale} prompt={prompt}
+          limit={prompt.length>1800?4000:1800} onApply={prompt=>edit({prompt})}/>}
         <div className="creative-row">
         <label className="creative-upload"><ImagePlus />{t("Reference image", "صورة مرجعية")}
           <input type="file" accept="image/png,image/jpeg,image/webp" onChange={e => { upload(e.target.files?.[0]); e.target.value = ""; }} />

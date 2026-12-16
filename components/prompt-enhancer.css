@@ -1,0 +1,35 @@
+.prompt-tools {
+  display:flex; flex-wrap:wrap; align-items:center; gap:4px 14px;
+}
+.prompt-tools button.field-action, .creative .studio-compose .prompt-tools button.field-action {
+  display:inline-flex; align-items:center; gap:6px; max-width:none; min-height:34px;
+  font-size:.82rem; font-weight:600; padding:0 2px; background:none; border:0; color:#c8baff;
+}
+.prompt-tools button.field-action:not(:disabled):hover { color:var(--cyan); }
+.prompt-tools button:disabled { opacity:.55; }
+.prompt-preview {
+  margin:auto; padding:0; width:min(540px,calc(100vw - 24px)); max-height:90dvh;
+  color:#f6f5ff; background:#141520; border:1px solid #38354e; border-radius:20px;
+  box-shadow:0 28px 100px #0009; overscroll-behavior:contain;
+}
+.prompt-preview::backdrop { background:#060710c9; }
+.prompt-sheet { display:grid; grid-template-columns:minmax(0,1fr); gap:18px; padding:clamp(16px,4vw,26px); }
+.prompt-sheet small { display:flex; align-items:center; gap:7px; color:var(--cyan); }
+.prompt-sheet h2 { margin:10px 0 4px; font-size:1.45rem; }
+.prompt-sheet p,.prompt-count { font-size:.85rem; color:#b9b8d0; margin:0; line-height:1.55; }
+.prompt-sheet label { display:grid; gap:7px; font-size:.9rem; }
+.prompt-sheet :is(textarea,select) {
+  width:100%; color:inherit; border-radius:11px; border:1px solid #36374a; background:#0b0c15;
+  padding:11px 13px; font:inherit; font-size:1rem; line-height:1.65; resize:vertical;
+}
+.prompt-sheet textarea { min-height:120px; height:clamp(140px,28dvh,265px); }
+.prompt-count,.prompt-sheet footer { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.prompt-count { margin-top:-12px; }
+.prompt-count bdi { white-space:nowrap; font-variant-numeric:tabular-nums; }
+.prompt-sheet footer { justify-content:flex-end; }
+.prompt-sheet .button { min-width:106px; min-height:44px; }
+.prompt-sheet:has([aria-invalid=true]) .prompt-count { color:#ffb3ba; }
+@media(max-width:600px) {
+  .prompt-tools button.field-action,.creative .studio-compose .prompt-tools button.field-action { min-height:44px; }
+  .prompt-sheet footer button { flex:1; }
+}

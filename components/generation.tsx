@@ -7,6 +7,7 @@ import { FlaskConical, Sparkles } from "lucide-react";
 import { advancedCapabilities, isModel, models, needsPrompt, pendingStates, referenceLimit, type ModelId, type VariationBatch, type QuoteSummary, type State, type WorkspaceSummary } from "../lib/generation";
 import { pick, type Locale } from "../lib/routes";
 import { PageHeading } from "./shell";
+import { PromptEnhancer } from "./prompt-enhancer";
 import { StudioPreview } from "./studio-preview";
 
 const errors: Record<string, readonly [string, string]> = {
@@ -89,6 +90,7 @@ function GenerationPanel({ requested, invalidModel, children, locale, initialMod
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState(false);
   const [model, setModel] = useState(initialModel);
+  const [imagePrompt,setImagePrompt]=useState(draft?.prompt??"");
   const [project, setProject] = useState(initialProject);
   const [reference, setReference] = useState<{ file: File; id: string }>();
   const [blocked,setBlocked]=useState(invalidModel);
@@ -437,7 +439,12 @@ function GenerationPanel({ requested, invalidModel, children, locale, initialMod
                   {eligible.map((id) => <option key={id} value={id}>{models[id].label}</option>)}
                 </select>
               </label>
-              {needsPrompt(chosen) && <label>{t("Prompt", "الوصف")}<textarea name="prompt" required maxLength={1800} rows={5} defaultValue={draft?.prompt} /></label>}
+              {needsPrompt(chosen) && (studio==="Image" ? <>
+                <label>{t("Prompt", "الوصف")}<textarea name="prompt" required maxLength={1800} rows={5}
+                  dir="auto" value={imagePrompt} onChange={e=>setImagePrompt(e.target.value)}/></label>
+                <PromptEnhancer key={projectId} locale={locale} prompt={imagePrompt} limit={1800}
+                  onApply={text=>{resetQuote();setImagePrompt(text);}}/>
+              </> : <label>{t("Prompt", "الوصف")}<textarea name="prompt" required maxLength={1800} rows={5} defaultValue={draft?.prompt} /></label>)}
               {models[chosen].ratios.length > 1 ? <label>{t("Aspect ratio", "نسبة الأبعاد")}
                 <select name="ratio" defaultValue={models[chosen].ratios.find((ratio) => ratio === draft?.ratio)}>{models[chosen].ratios.map((ratio) => <option key={ratio}>{ratio}</option>)}</select>
               </label> : <input type="hidden" name="ratio" value={models[chosen].ratios[0]} />}
