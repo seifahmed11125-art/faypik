@@ -41,7 +41,10 @@ export function CreativeStudio({ locale, kind, initial, requestedModel, onEdit, 
   const video = kind === "Video";
   const available = ids.filter(id => models[id].kind === kind);
   const preferred = initial?.model ?? requestedModel;
-  const first = available.find(id => id === preferred || models[id].label === preferred) ?? available[0];
+  const match = available.find(id => id === preferred || models[id].label === preferred);
+  const [unselected,setUnselected]=useState(preferred!=null && !match);
+  // Keep a compatible form shape while waiting for an explicit choice.
+  const first = match ?? available[0];
   const initialRatios: readonly string[] = models[first].ratios;
   const scope=useBrowserScope();
   const router = useRouter();
@@ -61,7 +64,7 @@ export function CreativeStudio({ locale, kind, initial, requestedModel, onEdit, 
   const caps = advancedCapabilities[model];
   const dynamic = video && (seconds !== "5" || resolution !== "480p");
   const estimate = useStudioEstimate(dynamic ? {id:model,resolution,seconds:Number(seconds),quality:"standard",count,audio:false,references:0}:null);
-  const cost = dynamic ? estimate : modelCredits[model]*count;
+  const cost = unselected ? null : dynamic ? estimate : modelCredits[model]*count;
   const [focus,setFocus]=useState(false);
   const directionPanel=useRef<HTMLDetailsElement>(null);
   const advancedPanel=useRef<HTMLDetailsElement>(null);
@@ -118,6 +121,7 @@ export function CreativeStudio({ locale, kind, initial, requestedModel, onEdit, 
 
   function choose(id: string) {
     if (!isModel(id) || !available.includes(id)) return;
+    setUnselected(false);
     const ratios: readonly string[] = models[id].ratios;
     setInspiration(undefined);
     edit({ model: id, ratio: ratios.includes(ratio) ? ratio : ratios[0],
@@ -167,6 +171,7 @@ export function CreativeStudio({ locale, kind, initial, requestedModel, onEdit, 
   return <div className="creative">
     <form className="creative-controls" onSubmit={event => {
       event.preventDefault();
+      if(unselected) return;
       const field = event.currentTarget.elements.namedItem("prompt") as HTMLTextAreaElement;
       if (!prompt.trim()) {
         field.setCustomValidity(t("Enter a prompt.", "أدخل وصفًا."));
@@ -180,14 +185,15 @@ export function CreativeStudio({ locale, kind, initial, requestedModel, onEdit, 
     }}>
       <div className="studio-model">
         <div className="creative-row"><label htmlFor="studio-model"><span><Layers/>{t("Model","النموذج")}</span></label>
-          <StudioModels locale={locale} model={model} choose={choose}/>
+          {!unselected && <StudioModels locale={locale} model={model} choose={choose}/>}
         </div>
         <div className="studio-selected">
-          <ModelMark name={engine.label} video={video}/>
-          <select id="studio-model" value={engine.label} onChange={e=>choose(available.find(id=>models[id].label===e.target.value)??first)}>
+          {!unselected && <ModelMark name={engine.label} video={video}/>}
+          <select id="studio-model" value={unselected?"":engine.label} onChange={e=>choose(available.find(id=>models[id].label===e.target.value)??"")}>
+            {unselected && <option disabled value="">{t("Choose a model","اختر نموذجًا")}</option>}
             {available.map(id=><option key={id} value={models[id].label}>{models[id].label}</option>)}
           </select>
-          <small>{model==="flux-schnell"?t("FAST · Private test","FAST · اختبار خاص"):video?t("Text to video · Silent","نص إلى فيديو · صامت"):t("Reference edit","تعديل بالمرجع")}</small>
+          <small>{unselected?t("Selected model unavailable. Choose again.","النموذج المحدد غير متاح. اختر نموذجًا آخر."):model==="flux-schnell"?t("FAST · Private test","FAST · اختبار خاص"):video?t("Text to video · Silent","نص إلى فيديو · صامت"):t("Reference edit","تعديل بالمرجع")}</small>
         </div>
       </div>
       <div className="studio-compose" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();upload(e.dataTransfer.files[0]);}}>
@@ -254,14 +260,14 @@ export function CreativeStudio({ locale, kind, initial, requestedModel, onEdit, 
         <strong aria-live="polite">{cost===undefined?"…":cost===null?t("Unavailable","غير متاح"):cost+" "+t("credits","رصيد")}</strong>
       </div>
       <div className="creative-actions">
-        <button className="button primary" type="submit" value="demo"><Sparkles />{t("Local demo", "عرض محلي")}</button>
-        <button className="button secondary" type="submit" value="review">{t("Review draft", "راجع المسودة")}</button>
+        <button className="button primary" type="submit" disabled={unselected} value="demo"><Sparkles />{t("Local demo", "عرض محلي")}</button>
+        <button className="button secondary" type="submit" disabled={unselected} value="review">{t("Review draft", "راجع المسودة")}</button>
       </div>
       <small className="studio-disclosure">{t("Demo uses sample stills · 0 credits. Draft settings only.","العرض صور توضيحية مجانية. الإعدادات للمسودة فقط.")}</small>
       </div>
     </form>
     <div className="creative-work">
-      {!video && model==="flux-schnell" && <WorkersPanel locale={locale} prompt={prompt}
+      {!unselected && !video && model==="flux-schnell" && <WorkersPanel locale={locale} prompt={prompt}
         compatible={ratio==="1:1" && count===1 && !seed && !negative && !reference && !fileUrl}/>}
       <section ref={board} className="creative-board" data-focus={focus}>
         <div className="creative-row">

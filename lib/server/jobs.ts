@@ -105,7 +105,7 @@ export async function quote(scope: Scope, mode: Mode, body: Record<string, unkno
   });
 }
 
-export async function retryQuote(scope: Scope, mode: Mode, jobId: string) {
+export async function retryQuote(scope: Scope, mode: Mode, jobId: string, referenceConsent=false) {
   const [previous] = await database()<{
     model_id: ModelId; project_id: string; prompt: string; ratio: string; reference_asset_id: string | null; seed: number | null; negative_prompt: string | null
   }[]>`select q.model_id, q.project_id, q.prompt, q.ratio, q.reference_asset_id, q.seed, q.negative_prompt
@@ -117,7 +117,7 @@ export async function retryQuote(scope: Scope, mode: Mode, jobId: string) {
         or (j.cost_confirmer is not null and j.usage_verified_at>=j.finished_at and j.verified_cost_microusd=0))`;
   if (!previous) throw new Problem(409, "retry_unavailable");
   return quote(scope, mode, { modelId: previous.model_id, projectId: previous.project_id, prompt: previous.prompt,
-    ratio: previous.ratio, referenceId: previous.reference_asset_id, referenceConsent: true, seed: previous.seed, negativePrompt: previous.negative_prompt });
+    ratio: previous.ratio, referenceId: previous.reference_asset_id, referenceConsent, seed: previous.seed, negativePrompt: previous.negative_prompt });
 }
 
 export async function submit(scope: Scope, mode: Mode, body: Record<string, unknown>) {
@@ -140,10 +140,11 @@ export async function submit(scope: Scope, mode: Mode, body: Record<string, unkn
     }
 
     const [offer] = await tx<{ credits: number; price_version: string; model_id: ModelId; max_cost_microusd: number; valid: boolean; reference_asset_id: string | null }[]>`
-      select q.credits, q.price_version, q.model_id, q.max_cost_microusd, q.reference_asset_id, q.expires_at > now() as valid
+      select q.credits, q.price_version, q.model_id, q.max_cost_microusd, q.reference_asset_id, q.expires_at > clock_timestamp() as valid
       from private.generation_quotes q join public.projects p on p.id = q.project_id and p.workspace_id = q.workspace_id
       where q.id = ${quoteId} and q.workspace_id = ${scope.workspaceId} and q.mode = ${mode}
         and q.author_id = ${scope.userId} and p.archived_at is null
+        and not exists (select 1 from private.generation_quotes slot where slot.variation_batch=q.id)
     `;
     if (!offer) throw new Problem(404, "quote_not_found");
     const price = await approvedPrice(offer.model_id, mode, tx);

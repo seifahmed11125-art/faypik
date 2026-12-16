@@ -30,7 +30,7 @@ export function Studio({ locale, kind }: { locale: Locale; kind: Kind }) {
     <div className="creative-heading"><h1>{kind === "Video" ? <Video/> : <Photo/>}{kind === "Video" ? t("Video Studio", "استوديو الفيديو") : t("Image Studio", "استوديو الصور")}</h1>
     <div className="card-actions">
       <Link className={`button ${draftView ? "secondary" : "primary"}`} href={href(locale, route, {
-        ...(projectId ? { project: projectId } : {}), view: "generate",
+        ...(projectId ? { project: projectId } : {}), ...(requestedModel ? { model: requestedModel } : {}), view: "generate",
       })} aria-current={!draftView ? "page" : undefined}>{t("Generate", "توليد")}</Link>
       <Link className={`button ${draftView ? "primary" : "secondary"}`} href={href(locale, route, { ...params, view: "draft" })}
         aria-current={draftView ? "page" : undefined}>{t("Drafts", "المسودات")}</Link>
@@ -71,7 +71,7 @@ function StudioForm({ locale, kind, initial, initialProject, requestedModel, mis
   const [localProjects, setProjects] = useProjects();
   const projects = cloud.data?.projects.filter((item) => !item.archived) ?? localProjects;
   const [saving, setSaving] = useState(false);
-  const [generationDraft, setGenerationDraft] = useState<{ prompt: string; ratio: string; projectId: string }>();
+  const [generationDraft, setGenerationDraft] = useState<{ model:string; prompt: string; ratio: string; projectId: string }>();
   const [summary, setSummary] = useState<Draft | undefined>(initial);
   const [projectId, setProjectId] = useState(initialProject);
   const [savedId, setSavedId] = useState(initial ? { project: initialProject, draft: initial.id } : undefined);
@@ -112,7 +112,7 @@ function StudioForm({ locale, kind, initial, initialProject, requestedModel, mis
             <p>{[summary.model, summary.ratio, summary.resolution, summary.seconds && `${summary.seconds} ${t("sec", "ث")}`, summary.reference].filter(Boolean).join(" · ")}</p>
             <p className="prompt-output" dir="auto">{summary.prompt}</p>
             {!preview && summary.prompt.length <= 1800 && <button className="button secondary" type="button"
-              onClick={() => setGenerationDraft({ prompt: summary.prompt, ratio: summary.ratio, projectId })}>
+              onClick={() => setGenerationDraft({ model:summary.model, prompt: summary.prompt, ratio: summary.ratio, projectId })}>
               {t("Use prompt in generator", "استخدم الوصف في التوليد")}
             </button>}
             <small>{cloud.data ? t("Account draft · advanced controls stay in this session.", "مسودة الحساب · الإعدادات المتقدمة لهذه الجلسة فقط.")

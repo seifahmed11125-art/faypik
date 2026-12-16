@@ -89,7 +89,7 @@ async function main() {
 
     const files = (await readdir(migrationsDir)).filter((name) => name.endsWith(".sql")).sort();
     console.log("migrations:", files.join(", "));
-    assert(files.length === 13, "expected thirteen migrations");
+    assert(files.length === 14, "expected fourteen migrations");
     const planMigration = files[5];
 
     // ---- Path 1: fresh database -------------------------------------------------

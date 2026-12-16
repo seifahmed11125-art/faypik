@@ -6,6 +6,7 @@ import { createServer } from "node:http";
 import { setTimeout } from "node:timers/promises";
 import { database } from "../lib/server/db";
 import { balance, createProject, finish, jobList, outputKey, quote, submit, type Scope } from "../lib/server/jobs";
+import { pendingVariations, prepareVariations } from "../lib/server/variations";
 import { Problem } from "../lib/server/config";
 import { falBody } from "../lib/server/provider";
 import { approvedPrice } from "../lib/server/prices";
@@ -126,6 +127,68 @@ async function run() {
   assert.equal(await finish(duplicates[0].id, "canceled", { scope: creator, mode: "sandbox" }), false);
   assert.deepEqual(await balance(creator, "sandbox"), { available: 100, reserved: 0 });
   console.log("PASS 20 concurrent submissions, idempotent reserve and one cancellation refund");
+
+  const batchOwner=await owner();
+  const batchProject=await createProject(batchOwner,"Batch");
+  const settings={...params,projectId:batchProject.id,modelId:"wan-22",ratio:"16:9",seed:2147483646,negativePrompt:"blur"};
+  const parent=await quote(batchOwner,"sandbox",settings);
+  const prepare=()=>prepareVariations(batchOwner,"sandbox",parent.id,false);
+  const copies=await Promise.all([prepare(),prepare(),prepare()]);
+  const items=copies[0].items;
+  assert.deepEqual(copies[0],copies[2]);
+  assert.deepEqual(items.map(i=>i.seed),[2147483647,0,1]);
+  await assert.rejects(prepareVariations(other,"sandbox",parent.id,false),{code:"batch_unavailable"});
+  const send=(id:string)=>submit(batchOwner,"sandbox",{quoteId:id,idempotencyKey:id});
+  await assert.rejects(send(parent.id),{code:"quote_not_found"});
+  const [first]=await Promise.all(Array.from({length:10},()=>send(items[0].id)));
+  assert.equal((await pendingVariations(batchOwner,"sandbox"))[0].accepted,1);
+  await db`update private.generation_quotes set expires_at=now()-interval '1 second' where variation_batch=${parent.id}`;
+  assert.equal((await send(items[0].id)).id,first.id);
+  await assert.rejects(send(items[1].id),{code:"quote_expired"});
+  const [renewed,again]=await Promise.all([prepare(),prepare()]);
+  assert.deepEqual(renewed,again);
+  assert.equal(renewed.items[0].id,items[0].id);
+  assert.notEqual(renewed.items[1].id,items[1].id);
+  assert.deepEqual(renewed.items.map(i=>i.seed),items.map(i=>i.seed));
+  await assert.rejects(send(items[1].id),{code:"quote_not_found"});
+  await assert.rejects(submit(batchOwner,"sandbox",{quoteId:renewed.items[1].id,idempotencyKey:items[0].id}),{code:"idempotency_conflict"});
+  await Promise.all([renewed,again].flatMap(b=>b.items.map(i=>send(i.id))));
+  const reserved=await db`select j.id,q.prompt,q.negative_prompt,q.ratio from private.generation_jobs j
+    join private.generation_quotes q on q.id=j.quote_id join private.generation_ledger l on l.job_id=j.id
+    where q.variation_batch=${parent.id} and l.entry_type='reserve'`;
+  assert.equal(reserved.length,3);
+  assert(reserved.every(q=>q.prompt===settings.prompt && q.negative_prompt===settings.negativePrompt && q.ratio===settings.ratio));
+  assert.deepEqual(await balance(batchOwner,"sandbox"),{available:40,reserved:60});
+  assert.equal((await pendingVariations(batchOwner,"sandbox")).length,0);
+  for(const job of reserved)await finish(job.id,"canceled",{scope:batchOwner,mode:"sandbox"});
+  const fresh=await quote(batchOwner,"sandbox",settings);
+  const distinct=await prepareVariations(batchOwner,"sandbox",fresh.id,false);
+  assert(distinct.items.every(i=>!renewed.items.some(old=>old.id===i.id)));
+  console.log("PASS scoped batches, concurrent preparation, renewal, exact replay and one reservation per variation");
+
+  // Exercise cleanup via quote(), not a simulated deletion or a renewal.
+  const accepted=await send(distinct.items[0].id);
+  await db`update private.generation_quotes set expires_at=now()-interval '1 second'
+    where variation_batch=${fresh.id} and variation_slot in (2,3)`;
+  await quote(batchOwner,"sandbox",settings);
+  const [cleaned]=await pendingVariations(batchOwner,"sandbox");
+  assert.equal(cleaned.id,fresh.id);
+  assert.equal(cleaned.recoverable,false);
+  assert.deepEqual(cleaned.acceptedSlots,[1]);
+  await assert.rejects(prepareVariations(batchOwner,"sandbox",fresh.id,false),{code:"batch_unavailable"});
+  await assert.rejects(send(distinct.items[1].id),{code:"quote_not_found"});
+  assert.equal((await send(distinct.items[0].id)).id,accepted.id);
+  const retained=await db`select q.id,j.id as job,l.delta_reserved from private.generation_quotes q
+    left join private.generation_jobs j on j.quote_id=q.id
+    left join private.generation_ledger l on l.job_id=j.id and l.entry_type='reserve'
+    where q.variation_batch=${fresh.id}`;
+  assert.equal(retained.length,1);
+  assert.equal(retained[0].id,distinct.items[0].id);
+  assert.equal(retained[0].job,accepted.id);
+  assert.equal(Number(retained[0].delta_reserved),20);
+  assert.deepEqual(await balance(batchOwner,"sandbox"),{available:80,reserved:20});
+  await finish(accepted.id,"canceled",{scope:batchOwner,mode:"sandbox"});
+  console.log("PASS normal cleanup refuses recovery and retains the single accepted job and reservation");
 
   const expired = await quote(creator, "sandbox", params);
   await db`update private.generation_quotes set expires_at = now() - interval '1 second' where id = ${expired.id}`;

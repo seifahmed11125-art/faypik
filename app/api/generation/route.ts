@@ -5,6 +5,7 @@ import { mode, Problem } from "../../../lib/server/config";
 import { operationalAlert } from "../../../lib/server/monitoring";
 import { json, problem, readObject, uuid } from "../../../lib/server/http";
 import { availableModels } from "../../../lib/server/prices";
+import { pendingVariations, prepareVariations } from "../../../lib/server/variations";
 import { balance, createProject, finish, jobList, projectList, quote, retryQuote, submit } from "../../../lib/server/jobs";
 
 function currentMode() {
@@ -28,11 +29,12 @@ export async function GET() {
         if (!(error instanceof Problem)) throw error;
       }
     }
-    const [credits, projects, jobs, eligible] = await Promise.all([
+    const [credits, projects, jobs, eligible, batches] = await Promise.all([
       balance(scope, historyMode), projectList(scope), jobList(scope, historyMode),
       canGenerate && active ? availableModels(active) : [],
+      canGenerate ? pendingVariations(scope,historyMode) : [],
     ]);
-    return json({ mode: historyMode, credits, projects, jobs, availableModels: eligible });
+    return json({ mode: historyMode, credits, projects, jobs, availableModels: eligible, batches });
   } catch (error) { return problem(error); }
 }
 
@@ -50,7 +52,8 @@ export async function POST(request: Request) {
     switch (body.action) {
       case "project": return json(await createProject(scope, body.name), 201);
       case "quote": return json(await quote(scope, current, body), 201);
-      case "retry": return json(await retryQuote(scope, current, uuid(body.jobId)), 201);
+      case "retry": return json(await retryQuote(scope, current, uuid(body.jobId), body.referenceConsent === true), 201);
+      case "variations": return json(await prepareVariations(scope, current, uuid(body.batchId), body.referenceConsent === true));
       case "submit": return json(await submit(scope, current, body), 202);
       default: throw new Problem(400, "invalid_request");
     }
