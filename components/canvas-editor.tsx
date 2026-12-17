@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { AlignCenterHorizontal, AlignCenterVertical, Crop, Maximize, Minus, ArrowDown, ArrowUp, Circle, Download, ImagePlus, Layers, Plus, Redo2, RotateCw, Save, Square, Trash2, Type, Undo2 } from "lucide-react";
+import { emptyBrandKit } from "../lib/brand-kit";
+import { templateDesign, templateHeights, type Template } from "../lib/canvas-templates";
 import { blank, clamp, deleteDesign, designNames, layer, loadDesign, saveDesigns, type Design, type Layer } from "../lib/design";
 import { decode, download, encode, formats, importImage, paint, readyFonts, validSize, type Format } from "../lib/raster";
 import { href, pick, type Locale } from "../lib/routes";
@@ -13,6 +15,20 @@ import "./canvas.css";
 
 const presets = [[1080,1080],[1080,1350],[1080,1920],[1920,1080]] as const;
 type Gesture = { start:Design; layer:Layer; x:number; y:number; mode:string };
+
+function TemplatePreview({family,ratio,locale}:{family:Template;ratio:keyof typeof templateHeights;locale:Locale}) {
+  const ref=useRef<HTMLCanvasElement>(null);
+  useEffect(()=>{
+    let canceled=false;
+    const sample=templateDesign(family,ratio,locale,emptyBrandKit,undefined,family==="F1"?"—":locale==="ar"?"٪":"%");
+    const src=sample.layers[0].src!;
+    void Promise.all([decode(src),readyFonts(sample)]).then(([photo])=>{
+      if(!canceled && ref.current) paint(ref.current,sample,new Map([[src,photo]]),.4);
+    }).catch(()=>{/* Text labels remain usable when a preview fails. */});
+    return ()=>{canceled=true;};
+  },[family,ratio,locale]);
+  return <canvas ref={ref} aria-hidden="true" style={{aspectRatio:1080/templateHeights[ratio]}}/>;
+}
 
 export function CanvasEditor({locale}:{locale:Locale}) {
   const t=(en:string,ar:string)=>pick(locale,en,ar);
@@ -33,6 +49,12 @@ export function CanvasEditor({locale}:{locale:Locale}) {
   const [future,setFuture]=useState<Design[]>([]);
   const [width,setWidth]=useState("1080");
   const [height,setHeight]=useState("1080");
+  const [previewing,setPreviewing]=useState(false);
+  const replacement=useRef<AbortController|null>(null);
+  useEffect(()=>()=>replacement.current?.abort(),[doc,selected]);
+  const picker=useRef<HTMLDialogElement>(null);
+  const [family,setFamily]=useState<Template>("F1");
+  const [ratio,setRatio]=useState<keyof typeof templateHeights>("1:1");
   const surface=useRef<HTMLCanvasElement>(null);
   const images=useRef(new Map<string,HTMLImageElement>());
   const drag=useRef<Gesture | null>(null);
@@ -110,6 +132,19 @@ export function CanvasEditor({locale}:{locale:Locale}) {
     add(layer("image",doc.width/2,doc.height/2,
       doc.layers.length ? img.width*scale : doc.width,
       doc.layers.length ? img.height*scale : doc.height,{src,fit:true}));
+  }
+  async function replacePhoto(file:File) {
+    replacement.current?.abort();
+    const job=new AbortController();
+    replacement.current=job;
+    try {
+      const {src,image}=await importImage(file);
+      if(job.signal.aborted || scope.signal.aborted) return;
+      images.current.set(src,image);
+      change({src});
+    } catch {
+      if(!job.signal.aborted && !scope.signal.aborted) tell(badImage);
+    }
   }
   function arrange(delta:number) {
     if(!active) return;
@@ -200,6 +235,7 @@ export function CanvasEditor({locale}:{locale:Locale}) {
     <header className="ad-row">
       <h1>{t("Creative Canvas","لوحة التصميم")}</h1>
       <Link href={href(locale,"image-tools")} className="text-link">{t("Free image tools","أدوات الصور المجانية")}</Link>
+      <button aria-haspopup="dialog" onClick={()=>{setPreviewing(true);picker.current?.showModal();}}><Layers/>{t("Templates","القوالب")}</button>
       <button className="button secondary" onClick={()=>open(blank())}><Plus/>{t("New","جديد")}</button>
       <select aria-label={t("Local designs","تصاميم محلية")} value={doc.id} onChange={async e=>{
         try {const item=await loadDesign(scope,e.target.value);if(item)open(item);} catch {tell(storageError);}
@@ -209,6 +245,37 @@ export function CanvasEditor({locale}:{locale:Locale}) {
       </select>
       {names.some(item=>item.id===doc.id) && <button aria-label={t("Delete local copy","حذف النسخة المحلية")} title={t("Delete local copy","حذف النسخة المحلية")} onClick={forget}><Trash2/></button>}
     </header>
+    <dialog className="ad-templates" ref={picker} onClose={()=>setPreviewing(false)} aria-labelledby="template-title" onKeyDown={e=>e.stopPropagation()}>
+      <form onSubmit={e=>{
+        e.preventDefault();
+        const value=new FormData(e.currentTarget).get("amount");
+        if(typeof value!=="string" || !value.trim() || scope.signal.aborted) return;
+        if(doc.layers.length && !window.confirm(t("Replace the canvas? Save any edits first.","استبدال التصميم؟ احفظ تعديلاتك أولًا."))) return;
+        open(templateDesign(family,ratio,locale,kit,media.logo,value));
+        picker.current?.close();
+      }}>
+        <h2 id="template-title">{t("Start from a template","ابدأ من قالب")}</h2>
+        <div className="ad-choices" role="group" aria-label={t("Template","القالب")}>
+          {(["F1","F6"] as const).map(id=>
+            <button type="button" key={id} aria-pressed={family===id} onClick={()=>setFamily(id)}>
+              {previewing && <TemplatePreview family={id} ratio={ratio} locale={locale}/>}
+              {id==="F1"?t("Luxury real estate","عقارات فاخرة"):t("Promotional offers","عروض ترويجية")}
+            </button>)}
+        </div>
+        <label>{t("Aspect ratio","نسبة الأبعاد")}
+          <select dir="ltr" value={ratio} onChange={e=>setRatio(e.target.value as keyof typeof templateHeights)}>
+            {Object.entries(templateHeights).map(([key,h])=><option value={key} key={key}>{key} · 1080 × {h}</option>)}
+          </select>
+        </label>
+        <label>{family==="F1"?t("Price with currency","السعر بالعملة"):t("Discount with symbol","الخصم مع الرمز")}
+          <input key={family} name="amount" required pattern="(?=.*\S).{1,32}" title={t("Enter 1–32 characters","أدخل من ١ إلى ٣٢ حرفًا")} dir="auto"/>
+        </label>
+        <div className="ad-row">
+          <button type="button" onClick={()=>picker.current?.close()}>{t("Cancel","إلغاء")}</button>
+          <button className="button primary">{t("Create design","أنشئ التصميم")}</button>
+        </div>
+      </form>
+    </dialog>
     <div className="ad-row ad-toolbar">
       <label className="ad-import"><ImagePlus/>{t("Import image","استيراد صورة")}
         <input type="file" accept="image/png,image/jpeg,image/webp" onChange={async e=>{
@@ -310,6 +377,12 @@ export function CanvasEditor({locale}:{locale:Locale}) {
           </>}
           {active.kind!=="image" ? <label className="ad-color">{t("Color","اللون")}<input type="color" value={active.color} onChange={e=>change({color:e.target.value})}/></label>
             : <>
+              <label className="ad-import"><ImagePlus/>{t("Replace image","استبدال الصورة")}
+                <input type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>{
+                  const file=e.target.files?.[0];e.target.value="";
+                  if(file) void replacePhoto(file);
+                }}/>
+              </label>
               <div className="ad-row ad-modes">
                 <button aria-pressed={!!active.fit} onClick={()=>change({fit:true,crop:undefined})}>{t("Fit","احتواء")}</button>
                 <button aria-pressed={!active.fit && !active.crop} onClick={()=>change({fit:false,crop:undefined})}>{t("Fill","ملء")}</button>

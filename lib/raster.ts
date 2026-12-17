@@ -139,6 +139,26 @@ export function paint(canvas:HTMLCanvasElement,design:Design,images:Map<string,H
         const left=-w/2+(w-dw)*(l.crop?.x ?? 50)/100;
         const top=-h/2+(h-dh)*(l.crop?.y ?? 50)/100;
         ctx.drawImage(img,left,top,dw,dh);
+        if(l.feather) {
+          // Blend the photographic edges into the editable paper color.
+          const clear=design.background+"00";
+          const fade=ctx.createLinearGradient(0,-h/2,0,h/2);
+          fade.addColorStop(0,design.background);
+          fade.addColorStop(.13,clear);
+          fade.addColorStop(.76,clear);
+          fade.addColorStop(1,design.background);
+          ctx.fillStyle=fade;
+          ctx.fillRect(-w/2,-h/2,w,h);
+          if(l.feather!=="vertical") {
+            const side=l.feather==="left"?-w/2:w/2;
+            const edge=ctx.createLinearGradient(side,0,side*.44,0);
+            edge.addColorStop(0,design.background);
+            edge.addColorStop(.44,design.background);
+            edge.addColorStop(1,clear);
+            ctx.fillStyle=edge;
+            ctx.fillRect(-w/2,-h/2,w,h);
+          }
+        }
         if(l.shade) {
           const fade=ctx.createLinearGradient(0,-h/2,0,h/2);
           fade.addColorStop(0,"#0005");fade.addColorStop(.4,"#0001");fade.addColorStop(1,"#000b");
