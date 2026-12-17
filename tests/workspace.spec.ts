@@ -10,7 +10,8 @@ test("guest favorites survive reload without importing unowned legacy records", 
   await expect(page.getByText("Editorial muse")).toHaveCount(0);
   await page.getByRole("button", { name: "Save to favorites · Desert architecture" }).click();
   await expect(page.getByRole("button", { name: "Remove from favorites · Desert architecture" })).toBeVisible();
-  await page.getByRole("link", { name: "My Assets" }).click();
+  await page.locator("#workspace-nav").getByRole("button",{name:"Library",exact:true}).click();
+  await page.locator("#workspace-nav").getByRole("link", { name: "My Assets" }).click();
   await expect(page).toHaveURL(/\/en\/saved$/);
   await page.reload();
   await expect(page.getByText("Editorial muse")).toHaveCount(0);
@@ -25,7 +26,8 @@ test("video model opens a preselected studio with a persistent editable project 
   await page.getByLabel("Project name").fill("Editorial campaign");
   await page.getByRole("button", { name: "Create project" }).click();
   await expect(page.getByRole("heading", { name: "Editorial campaign" })).toBeVisible();
-  await page.getByRole("link", { name: "Model Hub" }).click();
+  await page.locator("#workspace-nav").getByRole("button",{name:"Explore",exact:true}).click();
+  await page.locator("#workspace-nav").getByRole("link", { name: "Model Hub" }).click();
   await page.getByRole("button", { name: "Video", exact: true }).click();
   await page.getByRole("searchbox", { name: "Search models" }).fill("Wan 2.2");
   await page.getByRole("link", { name: "Open in studio" }).click();
@@ -37,7 +39,8 @@ test("video model opens a preselected studio with a persistent editable project 
   await page.getByRole("combobox", { name: "Project", exact: true }).selectOption({ label: "Editorial campaign" });
   await page.getByRole("button", { name: "Save draft" }).click();
   await expect(page.getByRole("status")).toHaveText("Draft saved to project.");
-  await page.getByRole("link", { name: "Projects", exact: true }).click();
+  await page.locator("#workspace-nav").getByRole("button",{name:"Library",exact:true}).click();
+  await page.locator("#workspace-nav").getByRole("link", { name: "Projects", exact: true }).click();
   await page.getByRole("link", { name: "Slow camera track through a blue glass sculpture." }).click();
   await expect(page).toHaveURL(/\/en\/video\?.*draft=/);
   await page.reload();
@@ -46,7 +49,8 @@ test("video model opens a preselected studio with a persistent editable project 
   await page.getByRole("textbox", { name: "Prompt", exact: true }).fill("Updated brief.");
   await page.getByRole("button", { name: "Review draft" }).click();
   await page.getByRole("button", { name: "Save draft" }).click();
-  await page.getByRole("link", { name: "Projects", exact: true }).click();
+  await page.locator("#workspace-nav").getByRole("button",{name:"Library",exact:true}).click();
+  await page.locator("#workspace-nav").getByRole("link", { name: "Projects", exact: true }).click();
   await expect(page.getByRole("link", { name: "Updated brief." })).toBeVisible();
   await expect(page.getByRole("link", { name: "Slow camera track through a blue glass sculpture." })).toHaveCount(0);
 });
@@ -79,6 +83,7 @@ test("mobile menu supports keyboard dismissal and navigation at 360 pixels", asy
   await expect(page.getByRole("dialog", { name: "Navigation" })).toBeHidden();
   await expect(trigger).toBeFocused();
   await trigger.click();
+  await page.getByRole("dialog").getByRole("button",{name:"Create",exact:true}).click();
   await page.getByRole("dialog").getByRole("link", { name: "Image Studio" }).click();
   await expect(page.getByRole("heading", { name: "Image Studio" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);

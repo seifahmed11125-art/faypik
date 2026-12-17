@@ -37,7 +37,11 @@ export async function scopedFetch(scope:BrowserScope,path:string,init:RequestIni
   headers.set("x-filuma-owner",scope.owner);
   const signal=init.signal?AbortSignal.any([scope.signal,init.signal]):scope.signal;
   signal.throwIfAborted();
-  const response=await fetch(path,{...init,headers,signal,cache:"no-store"});
+  // Notify only this verified workspace. No balances or job details leave the request.
+  const refresh=init.method==="POST" && (path==="/api/generation" || path==="/api/billing");
+  const response=await fetch(path,{...init,headers,signal,cache:"no-store"}).finally(()=>{
+    if(refresh && !scope.signal.aborted) scope.signal.dispatchEvent(new Event("credits-changed"));
+  });
   signal.throwIfAborted();
   const code=[403,409].includes(response.status)?(await response.clone().json().catch(()=>null))?.error:null;
   if((response.status===401 && scope.owner!=="guest") || code==="workspace_changed" || code==="mfa_required"){
@@ -47,7 +51,8 @@ export async function scopedFetch(scope:BrowserScope,path:string,init:RequestIni
   return response;
 }
 
-export function BrowserBoundary({route,locale,children}:{route:Route;locale:Locale;children:ReactNode}) {
+export function BrowserBoundary({route,locale,children,frame}:{route:Route;locale:Locale;children:ReactNode;
+  frame:(content:ReactNode,scope?:BrowserScope)=>ReactNode}) {
   // The account screen must remain reachable for sign-in, recovery and MFA.
   const account=route==="account";
   const [scope,setScope]=useState<BrowserScope|null>();
@@ -128,7 +133,11 @@ export function BrowserBoundary({route,locale,children}:{route:Route;locale:Loca
       document.removeEventListener("visibilitychange",resume);
     };
   },[account]);
-  if(account) return <div ref={pane} key={epoch} style={{display:"contents"}}>{children}</div>;
-  if(!scope) return scope===null?<p role="alert">{pick(locale,"Workspace verification failed.","تعذّر التحقق من مساحة العمل.")} <button className="button secondary" onClick={()=>location.reload()}>{pick(locale,"Retry","إعادة المحاولة")}</button></p>:<p role="status">{pick(locale,"Loading workspace…","جارٍ تحميل مساحة العمل…")}</p>;
-  return <Context.Provider key={epoch} value={scope}><div ref={pane} style={{display:"contents"}}>{children}</div></Context.Provider>;
+  // The navigation trigger must survive the initial verification for dialog focus return.
+  const body=account ? children : scope
+    ? <Context.Provider value={scope}>{children}</Context.Provider>
+    : scope===null
+      ? <p role="alert">{pick(locale,"Workspace verification failed.","تعذّر التحقق من مساحة العمل.")} <button className="button secondary" onClick={()=>location.reload()}>{pick(locale,"Retry","إعادة المحاولة")}</button></p>
+      : <p role="status">{pick(locale,"Loading workspace…","جارٍ تحميل مساحة العمل…")}</p>;
+  return <div ref={pane} key={epoch} style={{display:"contents"}}>{frame(body,scope??undefined)}</div>;
 }
