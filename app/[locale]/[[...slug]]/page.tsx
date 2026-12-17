@@ -52,7 +52,7 @@ export default async function Page({ params }: PageProps<"/[locale]/[[...slug]]"
   const { locale: language, slug } = await params;
   const locale = language as Locale;
 
-  if (!slug || slug.length === 0) return <Landing fx={historicalPreview()} locale={locale} />;
+  if (!slug || slug.length === 0) return <Landing locale={locale} />;
 
   const route = routeFrom(slug);
   const views = {

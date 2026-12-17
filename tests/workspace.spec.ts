@@ -111,31 +111,63 @@ test("the studio uses the shared backend with the provider off by default", asyn
   expect(await response.json()).toEqual({ error: "generation_disabled" });
 });
 
-test("public landing page explains the product and opens the workspace", async ({ page }) => {
-  await page.goto("/en");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Create beyond");
-  await expect(page.getByRole("link", { name: "Explore free tools" })).toHaveAttribute("href","/en/tools?section=free");
-  await expect(page.getByRole("heading", { name: "Connected today" })).toBeVisible();
-  await expect(page.getByRole("slider", { name: "Compare before and after" })).toBeVisible();
-  await expect(page.locator(".sidebar")).toHaveCount(0);
-  await page.getByRole("link", { name: "Models", exact: true }).first().click();
-  await expect(page).toHaveURL(/\/en\/models$/);
+test("landing navigation, gallery, help and mobile layouts",async({page})=>{
+  await page.emulateMedia({reducedMotion:"reduce"});
+  for(const locale of ["en","ar"]){
+    await page.goto("/"+locale);
+    await expect(page.locator(".sidebar")).toHaveCount(0);
+    await expect(page.locator("h1")).toBeVisible();
+    await expect(page.locator("header .fr-enter")).toHaveAttribute("href","/"+locale+"/explore");
+    await expect(page.locator("header a[href$='/pricing']")).toBeVisible();
+    for(const width of [320,375,390,430,768,1024,1440]){
+      await page.setViewportSize({width,height:800});
+      expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
+    }
+    const next=page.locator(".fr-heading button").last();
+    await next.press("Enter");
+    await expect(page.locator(".fr-scenes button").nth(1)).toHaveAttribute("aria-pressed","true");
+    await page.locator(".fr-help summary").last().press("Space");
+    await expect(page.locator(".fr-help a[href$='/account']")).toBeVisible();
+    await expect(page.locator(".fr-grid a")).toHaveCount(4);
+    await page.locator("header .fr-language").click();
+    await expect(page.locator("html")).toHaveAttribute("dir",locale==="en"?"rtl":"ltr");
+  }
+  await page.locator(".fr-enter").click();
+  await expect(page).toHaveURL(/\/en\/explore$/);
 });
 
-test("landing demo opens the matching Image and Video Studio previews", async ({ page }) => {
+for(const locale of ["en","ar"]) for(const kind of ["image","video"]) {
+  test("landing private draft "+locale+" "+kind,async({page})=>{
+    const prompt="ضوءٌ ناعم — 12,500,000 جنيه\nFilm study: violet & glass";
+    const writes:string[]=[];
+    page.on("request",request=>{
+      if(request.method()==="POST" || decodeURIComponent(request.url()).includes("Film study")) writes.push(request.method());
+    });
+    if(locale==="ar") await page.setViewportSize({width:375,height:810});
+    await page.goto("/"+locale);
+    await page.locator(".fr-composer textarea").fill(prompt);
+    const mode=page.locator(".fr-composer [aria-pressed]").nth(kind==="image"?0:1);
+    await mode.press("Space");
+    await expect(mode).toHaveAttribute("aria-pressed","true");
+    await page.locator(".fr-submit").press("Enter");
+    await expect(page).toHaveURL(new RegExp("/"+locale+"/"+kind+"[?]view=draft&transfer=[a-f0-9-]+$"));
+    await expect(page.locator("#creative-prompt")).toHaveValue(prompt);
+    expect(writes).toEqual([]);
+    expect(await page.evaluate(()=>JSON.stringify([localStorage,sessionStorage]))).not.toContain("Film study");
+    await page.reload();
+    await expect(page.locator("#creative-prompt")).toHaveValue("");
+  });
+}
+
+test("landing clears the composer on identity change",async({page})=>{
+  let owner="a".repeat(64);
+  await page.route("**/api/browser-scope",r=>r.fulfill({json:{owner}}));
   await page.goto("/en");
-  await page.getByRole("tab").last().click();
-  await expect(page.getByRole("link", { name: "Open in studio" })).toHaveAttribute("href", "/en/video");
-  await page.getByRole("button", { name: "EGP", exact: true }).click();
-  await expect(page.locator(".landing-price strong").first()).toHaveText("0 EGP");
-  const launch = page.getByRole("link", { name: "Try in studio" });
-  await launch.click();
-  await expect(page.getByRole("heading", { name: "Your canvas is ready" })).toBeVisible();
-  await page.goto("/en");
-  await page.getByRole("button", { name: /Wan 2.2/ }).click();
-  await expect(page.locator(".wb-quote-bar")).toContainText("87 credits");
-  await launch.click();
-  await expect(page.getByRole("heading", { name: "Your shot starts here" })).toBeVisible();
+  const field=page.locator(".fr-composer textarea");
+  await field.fill("private text");
+  owner="b".repeat(64);
+  await page.evaluate(()=>window.dispatchEvent(new Event("filuma:identity")));
+  await expect(field).toHaveValue("");
 });
 
 test("smart model selector recommends connected models and labels unavailable upgrades", async ({ page }) => {
