@@ -6,7 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { AlignCenterHorizontal, AlignCenterVertical, Crop, Maximize, Minus, ArrowDown, ArrowUp, Circle, Download, ImagePlus, Layers, Plus, Redo2, RotateCw, Save, Square, Trash2, Type, Undo2 } from "lucide-react";
 import { blank, clamp, deleteDesign, designNames, layer, loadDesign, saveDesigns, type Design, type Layer } from "../lib/design";
-import { decode, download, encode, formats, importImage, paint, validSize, type Format } from "../lib/raster";
+import { decode, download, encode, formats, importImage, paint, readyFonts, validSize, type Format } from "../lib/raster";
 import { href, pick, type Locale } from "../lib/routes";
 import { useBrandKit } from "./brand-store";
 import "./canvas.css";
@@ -65,11 +65,17 @@ export function CanvasEditor({locale}:{locale:Locale}) {
     for(const key of cache.keys()) if(!sources.has(key)) cache.delete(key);
     async function render() {
       const missing=[...sources].filter(src=>!cache.has(src));
-      if(missing.length) setReady(false);
+      setReady(false);
       await Promise.all(missing.map(async src=>{
         const img=await decode(src);
         if(!canceled) cache.set(src,img);
       }));
+      if(canceled) return;
+      try { await readyFonts(doc); }
+      catch {
+        if(!canceled) tell(locale==="ar"?"تعذر تحميل الخط. اختر خطًا آخر.":"Font unavailable. Choose another font.");
+        return;
+      }
       if(!canceled && surface.current) {
         paint(surface.current,doc,cache,Math.min(1,1440*zoom/100/Math.max(doc.width,doc.height)));
         setReady(true);
@@ -77,7 +83,7 @@ export function CanvasEditor({locale}:{locale:Locale}) {
     }
     void render().catch(()=>{if(!canceled){tell(badImage);setReady(false);}});
     return ()=>{canceled=true;};
-  },[doc,badImage,zoom]);
+  },[doc,badImage,zoom,locale]);
 
   function remember(previous:Design) {
     setPast(stack=>[...stack.slice(-39),previous]); setFuture([]); tell("");
@@ -136,6 +142,8 @@ export function CanvasEditor({locale}:{locale:Locale}) {
   }
   async function exportFile() {
     try {
+      await readyFonts(doc);
+      if(scope.signal.aborted) return;
       const output=document.createElement("canvas");
       paint(output,doc,images.current);
       download(scope.signal,await encode(output,format,quality),(doc.name.trim()||"filuma")+"."+format);

@@ -42,41 +42,73 @@ export function download(signal:AbortSignal,blob:Blob,name:string) {
   setTimeout(release,30000);
 }
 
+function layerFont(l:Layer,size:number) {
+  const font=(l.font || "Arial").replace(/[^\p{L}\p{N} -]/gu,"");
+  return (l.bold ? "700 " : "400 ")+size+'px "'+font+'", "Segoe UI", sans-serif';
+}
+
+export async function readyFonts(design:Design) {
+  await Promise.all(design.layers.filter(l=>l.kind==="text" && l.text).map(l=>
+    document.fonts.load(layerFont(l,l.size ?? 56),l.text)));
+}
+
 function renderText(ctx:CanvasRenderingContext2D,l:Layer) {
   const {w,h,text="",align="center"}=l;
   const pad=l.background ? Math.min(w,h)*.14 : 0;
   const width=w-2*pad;
-  const font=(l.font || "Arial").replace(/[^\p{L}\p{N} -]/gu,"");
   let size=l.size ?? 56;
-  let lines:string[]=[];
-  // Keep Arabic runs intact so the browser can shape connected letters.
+  const lines:{value:string;dir:"rtl"|"ltr";ink:TextMetrics}[]=[];
+  ctx.textAlign=align;
+  ctx.textBaseline="middle";
+  let step=0, top=0, bottom=0;
   for(let pass=0;pass<18;pass++) {
-    ctx.font=(l.bold ? "700 " : "400 ")+size+'px "'+font+'", "Segoe UI", sans-serif';
-    lines=[];
-    for (const paragraph of text.split("\n")) {
+    ctx.font=layerFont(l,size);
+    lines.length=0;
+    top=bottom=size*.615;
+    let widest=0;
+    for(const paragraph of text.split("\n")) {
+      // Keep paragraph direction even when a continuation starts with Latin text or digits.
+      const first=paragraph.match(/\p{L}/u)?.[0] ?? "";
+      const dir=/[\p{Script=Arabic}\p{Script=Hebrew}]/u.test(first) ? "rtl" : "ltr";
+      ctx.direction=dir;
+      const push=(value:string)=>{
+        const ink=ctx.measureText(value);
+        top=Math.max(top,ink.actualBoundingBoxAscent+1);
+        bottom=Math.max(bottom,ink.actualBoundingBoxDescent+1);
+        widest=Math.max(widest,ink.width,ink.actualBoundingBoxLeft+ink.actualBoundingBoxRight+2);
+        lines.push({value,dir,ink});
+      };
       let line="";
-      for (const word of paragraph.split(/\s+/)) {
-        const next=line ? line+" "+word : word;
-        if(line && ctx.measureText(next).width>width) {lines.push(line);line=word;}
-        else line=next;
+      // Prefer complete offer fields. Preserve internal spaces, nonbreaking
+      // spaces and explicit bidi isolates without changing the editable string.
+      const append=(part:string)=>{
+        const next=line+part;
+        if(line && ctx.measureText(next).width>width) {
+          push(line);
+          line=part.replace(/^[ \t]+/,"");
+        } else line=next;
+      };
+      for(const field of paragraph.match(/[^|]*\||[^|]+$/gu) ?? []) {
+        if(ctx.measureText(field.trimStart()).width<=width) append(field);
+        else for(const word of field.match(/[ \t]*(?:[\u2066-\u2068][^\u2069]*\u2069|[^ \t]+)|[ \t]+$/gu) ?? []) append(word);
       }
-      lines.push(line);
+      push(line);
     }
-    if(lines.length*size*1.23<=h) break;
-    size*=.84;
+    step=top+bottom;
+    if((lines.length*step<=h && widest<=width) || pass===17) break;
+    size*=Math.min(pass<3 ? .94 : .80,width/widest);
   }
   if(l.background) {
     ctx.fillStyle=l.background;
     ctx.beginPath();ctx.roundRect(-w/2,-h/2,w,h,h/2);ctx.fill();
   }
-  ctx.textAlign=align;
-  ctx.textBaseline="middle";
   ctx.fillStyle=l.color;
   const x=align==="left" ? -width/2 : align==="right" ? width/2 : 0;
-  const y=l.background ? -(lines.length-1)*size*.615 : h/2-size*.615-(lines.length-1)*size*1.23;
-  lines.forEach((line,i)=>{
-    ctx.direction=/^[^\p{L}]*[\p{Script=Arabic}\p{Script=Hebrew}]/u.test(line) ? "rtl" : "ltr";
-    ctx.fillText(line,x,y+i*size*1.23,width);
+  const y=(l.background ? -lines.length*step/2 : h/2-lines.length*step)+top;
+  lines.forEach(({value,dir,ink},i)=>{
+    ctx.direction=dir;
+    const origin=Math.max(-width/2+ink.actualBoundingBoxLeft+1,Math.min(x,width/2-ink.actualBoundingBoxRight-1));
+    ctx.fillText(value,origin,y+i*step);
   });
 }
 
