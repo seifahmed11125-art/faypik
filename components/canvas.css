@@ -114,13 +114,14 @@
   .artdesk .ad-panel .ad-modes button { min-width:72px; }
   .artdesk .ad-panel .ad-presets button { min-height:56px; }
 }
-.artdesk .ad-templates { margin:auto; padding:24px; width:min(524px,94vw); max-height:92dvh; background:#121420; color:var(--text); border:1px solid var(--edge); border-radius:18px; }
+.artdesk .ad-templates { margin:auto; padding:24px; width:min(724px,94vw); max-height:92dvh; background:#121420; color:var(--text); border:1px solid var(--edge); border-radius:18px; }
 .ad-templates::backdrop { background:#060711bf; }
 .ad-templates form, .ad-templates label { display:grid; gap:8px; }
 .ad-templates form { gap:18px; }
 .artdesk .ad-templates h2 { font-size:1.2rem; }
 .ad-templates .ad-row { justify-content:flex-end; }
-.ad-choices { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.ad-choices { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
 .artdesk .ad-choices button { flex-direction:column; gap:10px; padding:8px; }
 .artdesk .ad-choices button[aria-pressed=true] { border-color:#b7a7ff; background:#29233c; }
-.ad-choices canvas { position:static; pointer-events:none; width:100%; height:clamp(125px,30dvh,280px); object-fit:contain; background:#0b0b13; border-radius:5px; }
+.ad-choices canvas { position:static; pointer-events:none; width:100%; height:clamp(108px,18dvh,192px); object-fit:contain; background:#0b0b13; border-radius:5px; }
+@media(max-width:560px){ .ad-choices { grid-template-columns:repeat(2,minmax(0,1fr)); } .artdesk .ad-templates { padding:14px; } }

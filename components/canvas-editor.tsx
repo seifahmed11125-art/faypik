@@ -6,7 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { AlignCenterHorizontal, AlignCenterVertical, Crop, Maximize, Minus, ArrowDown, ArrowUp, Circle, Download, ImagePlus, Layers, Plus, Redo2, RotateCw, Save, Square, Trash2, Type, Undo2 } from "lucide-react";
 import { emptyBrandKit } from "../lib/brand-kit";
-import { templateDesign, templateHeights, type Template } from "../lib/canvas-templates";
+import { templates, templateDesign, templateHeights, type Template } from "../lib/canvas-templates";
 import { blank, clamp, deleteDesign, designNames, layer, loadDesign, saveDesigns, type Design, type Layer } from "../lib/design";
 import { decode, download, encode, formats, importImage, paint, readyFonts, validSize, type Format } from "../lib/raster";
 import { href, pick, type Locale } from "../lib/routes";
@@ -20,7 +20,7 @@ function TemplatePreview({family,ratio,locale}:{family:Template;ratio:keyof type
   const ref=useRef<HTMLCanvasElement>(null);
   useEffect(()=>{
     let canceled=false;
-    const sample=templateDesign(family,ratio,locale,emptyBrandKit,undefined,family==="F1"?"—":locale==="ar"?"٪":"%");
+    const sample=templateDesign(family,ratio,locale,emptyBrandKit,undefined,family==="F6"?(locale==="ar"?"٪":"%"):"—",locale==="ar"?"المؤشر":"Metric");
     const src=sample.layers[0].src!;
     void Promise.all([decode(src),readyFonts(sample)]).then(([photo])=>{
       if(!canceled && ref.current) paint(ref.current,sample,new Map([[src,photo]]),.4);
@@ -248,18 +248,20 @@ export function CanvasEditor({locale}:{locale:Locale}) {
     <dialog className="ad-templates" ref={picker} onClose={()=>setPreviewing(false)} aria-labelledby="template-title" onKeyDown={e=>e.stopPropagation()}>
       <form onSubmit={e=>{
         e.preventDefault();
-        const value=new FormData(e.currentTarget).get("amount");
+        const data=new FormData(e.currentTarget);
+        const value=data.get("amount"),label=data.get("metric");
+        if(family==="F5" && (typeof label!=="string" || !label.trim())) return;
         if(typeof value!=="string" || !value.trim() || scope.signal.aborted) return;
         if(doc.layers.length && !window.confirm(t("Replace the canvas? Save any edits first.","استبدال التصميم؟ احفظ تعديلاتك أولًا."))) return;
-        open(templateDesign(family,ratio,locale,kit,media.logo,value));
+        open(templateDesign(family,ratio,locale,kit,media.logo,value,typeof label==="string"?label:""));
         picker.current?.close();
       }}>
         <h2 id="template-title">{t("Start from a template","ابدأ من قالب")}</h2>
         <div className="ad-choices" role="group" aria-label={t("Template","القالب")}>
-          {(["F1","F6"] as const).map(id=>
+          {(Object.keys(templates) as Template[]).map(id=>
             <button type="button" key={id} aria-pressed={family===id} onClick={()=>setFamily(id)}>
               {previewing && <TemplatePreview family={id} ratio={ratio} locale={locale}/>}
-              {id==="F1"?t("Luxury real estate","عقارات فاخرة"):t("Promotional offers","عروض ترويجية")}
+              {templates[id][locale==="ar"?1:0]}
             </button>)}
         </div>
         <label>{t("Aspect ratio","نسبة الأبعاد")}
@@ -267,9 +269,13 @@ export function CanvasEditor({locale}:{locale:Locale}) {
             {Object.entries(templateHeights).map(([key,h])=><option value={key} key={key}>{key} · 1080 × {h}</option>)}
           </select>
         </label>
-        <label>{family==="F1"?t("Price with currency","السعر بالعملة"):t("Discount with symbol","الخصم مع الرمز")}
+        <label>{family==="F2"?t("Edition line","عنوان العدد"):family==="F5"?t("Metric value","قيمة المؤشر"):
+          family==="F6"?t("Discount with symbol","الخصم مع الرمز"):t("Price with currency","السعر بالعملة")}
           <input key={family} name="amount" required pattern="(?=.*\S).{1,32}" title={t("Enter 1–32 characters","أدخل من ١ إلى ٣٢ حرفًا")} dir="auto"/>
         </label>
+        {family==="F5" && <label>{t("Metric label","اسم المؤشر")}
+          <input name="metric" required pattern="(?=.*\S).{1,40}" dir="auto"/>
+        </label>}
         <div className="ad-row">
           <button type="button" onClick={()=>picker.current?.close()}>{t("Cancel","إلغاء")}</button>
           <button className="button primary">{t("Create design","أنشئ التصميم")}</button>
