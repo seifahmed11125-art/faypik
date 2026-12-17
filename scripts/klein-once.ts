@@ -57,9 +57,9 @@ async function main() {
   if(!prompt || createHash("sha256").update(prompt).digest("hex")!==
     "af45f31bcecbc48627b57859284c40fd678596c6cc259bd20bb96d937df6fbdc") throw Error();
   const env=parseEnv(await readFile(".env.local","utf8"));
-  const auth={account:env.CLOUDFLARE_ACCOUNT_ID,token:env.CLOUDFLARE_API_TOKEN};
-  if(!auth.account || !auth.token) throw Error();
-  const result=await attempt(join(homedir(),".filuma","benchmarks"),evidence,auth,prompt,
+  const {CLOUDFLARE_ACCOUNT_ID:account,CLOUDFLARE_API_TOKEN:token}=env;
+  if(!account || !token) throw Error();
+  const result=await attempt(join(homedir(),".filuma","benchmarks"),evidence,{account,token},prompt,
     request=>fetch(request));
   console.log(JSON.stringify(result));
   if(result.state==="review") process.exitCode=2;
