@@ -78,6 +78,92 @@ test("Egyptian assignments, tight punctuation, quoted prices and names",()=>{
   expect(enhancePrompt("مجموعة،ورد،قماش","photo","ar")).toContain("مجموعة،ورد،قماش");
 });
 
+test("numeric primes, prices and quoted measurements do not mask later clauses",()=>{
+  for(const height of ["6'1\"","6' 1\"","6′1″","١٨\""]){
+    const text=height+' model, right hand on hip, 85mm, soft light, logo "No. 7"';
+    const output=enhancePrompt(text,"fashion","en");
+    expect(output).toContain(height+" model,");
+    expect(output).toContain("Pose — right hand on hip");
+    expect(output).toContain("Camera — 85mm");
+    expect(output).toContain('Brand & copy — logo "No. 7"');
+  }
+  const spec='24" screen; 8 mm thick; price AED 2,400.50; label “Standing Tall”';
+  const output=enhancePrompt(spec,"product","en");
+  expect(output).not.toMatch(/Camera —|Composition —|Pose —/);
+  expect(output).toContain("AED 2,400.50");
+  expect(enhancePrompt('الطول ٦\'١"،إضاءة جانبية',"photo","ar")).toContain("الإضاءة — إضاءة جانبية");
+});
+
+test("preservation spans remain intact across lists, semicolons and mixed scripts",()=>{
+  for(const span of [
+    "keep face, pose, lighting, and logo; left hand on hip",
+    "preserve material;\nlabel; logo; lighting; no retouching",
+    "حافظ على وش البنت،الإضاءة،الوضعية؛متغيرش اللوجو",
+    "متغيرش لون الجاكيت،القصة،logo «Brand ٢»",
+  ]){
+    const out=enhancePrompt("Reference 2; "+span,"fashion","en");
+    expect(out.endsWith(span)).toBe(true);
+    expect(enhancePrompt(out,"fashion","en")).toBe(out);
+  }
+  expect(enhancePrompt("برفان LUMI،النور جاي من شمال،ومتغيرش اللوجو","product","ar"))
+    .toBe("المنتج — برفان LUMI،\nالإضاءة — النور جاي من شمال،\nشروط أساسية — ومتغيرش اللوجو");
+  expect(enhancePrompt("Burj Khalifa facing, warm evening light","architecture","en"))
+    .toBe("Architecture — Burj Khalifa facing,\nLighting — warm evening light");
+});
+
+test("only compatible missing directions are suggested, within the available space",()=>{
+  const cases:[Template,string,string][]=[
+    ["photo","Portrait of Maya in a bookstore","Focus on the main subject"],
+    ["product","Perfume bottle on a stone shelf","Show the surface texture"],
+    ["architecture","شقة للإيجار في المعادي، ٣ غرف، مفروشة، قريبة من المترو","اضبط المنظور"],
+    ["fashion","عارضة ترتدي معطفًا من الصوف في شارع هادئ","نسّق الإطلالة"],
+    ["campaign","إعلان عن قهوة، النص «صباح الخير»","اترك مساحة"],
+    ["product","Perfume bottle with a matte finish","Shape the edges with light"],
+  ];
+  for(const [template,input,direction] of cases){
+    const output=enhancePrompt(input,template,"en");
+    expect(output).toContain(direction);
+    expect(enhancePrompt(output,template,"ar")).toBe(output);
+    expect(enhancePrompt(input,template,"en",input.length+12)).not.toContain(direction);
+  }
+  for(const locked of ["no reflections","match the reference","soft light, matte finish","only the product","flat vector"]){
+    const out=enhancePrompt("Perfume bottle on a stone shelf, "+locked,"product","en");
+    expect(out).not.toMatch(/Shape the edges|Show the surface/);
+  }
+});
+
+test("grouped restrictions veto suggestions without splitting or changing the original",()=>{
+  const cases:[Template,string][]=[
+    ["product","Perfume bottle on a marble counter (no texture; no rim light)"],
+    ["photo","Portrait of Maya at the gallery [don't adjust lighting]"],
+    ["architecture","Apartment interior with a garden view (match reference [2])"],
+    ["fashion","عارضة ترتدي معطفًا طويلًا في شارع هادئ (بلاش تغيير الستايل أو الإضاءة)"],
+    ["campaign","إعلان مشروب صيفي على الشاطئ [من غير تباين إضافي]"],
+    ["product","Perfume bottle by LUMI [متغيرش ملمس العبوة]"],
+    ["photo","Portrait of Aya by the window (ملاحظة [keep original focus])"],
+    ["fashion","Fashion editorial for a new collection [art director decides]"],
+  ];
+  for(const [template,source] of cases){
+    const result=enhancePrompt(source,template,"en");
+    expect(result.slice(result.indexOf(" — ")+3)).toBe(source);
+    expect(enhancePrompt(result,template,"ar")).toBe(result);
+  }
+});
+
+test("grouped settings constrain only missing compatible aspects, not display copy",()=>{
+  const product="Perfume bottle on a marble counter";
+  expect(enhancePrompt(product+" (matte finish)","product","en")).toBe(
+    "Product — "+product+" (matte finish)\nShape the edges with light");
+  expect(enhancePrompt(product+" [matte finish, soft lighting]","product","en"))
+    .toBe("Product — "+product+" [matte finish, soft lighting]");
+  const copy=product+' (24") with logo “No texture [keep lighting]”';
+  expect(enhancePrompt(copy,"product","en")).toContain(copy+"\nShow the surface texture");
+  const ar="عبوة عطر على سطح رخامي بجوار النافذة [ملمس ناعم] (إضاءة جانبية)";
+  expect(enhancePrompt(ar,"product","ar")).toBe("الموقع — "+ar);
+  const mixed="Perfume bottle on a long display shelf [ملمس ناعم] (soft light)";
+  expect(enhancePrompt(mixed,"product","en")).toBe("Product — "+mixed);
+});
+
 async function studio(page:Page,generate=false,ar=false){
   let owner="a".repeat(64);
   let submissions=0;

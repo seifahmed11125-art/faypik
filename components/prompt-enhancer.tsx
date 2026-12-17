@@ -40,8 +40,8 @@ function PromptPreview({locale,prompt,limit,initial,original,cancel,onApply}:Omi
   const title=useId();
   const t=(en:string,ar:string)=>pick(locale,en,ar);
   const [template,setTemplate]=useState(initial);
-  const [draft,setDraft]=useState(()=>original===undefined?enhancePrompt(prompt,initial,locale):prompt);
-  const [edited,setEdited]=useState(()=>original!==undefined && enhancePrompt(original,initial,locale)!==prompt);
+  const [draft,setDraft]=useState(()=>original===undefined?enhancePrompt(prompt,initial,locale,limit):prompt);
+  const [edited,setEdited]=useState(()=>original!==undefined && enhancePrompt(original,initial,locale,limit)!==prompt);
   const tooLong=draft.length>limit;
   useEffect(()=>{
     const node=dialog.current!;
@@ -54,14 +54,14 @@ function PromptPreview({locale,prompt,limit,initial,original,cancel,onApply}:Omi
       <header>
         <small><Sparkles size={15}/>{t("Local rules · 0 credits","قواعد محلية · دون استهلاك رصيد")}</small>
         <h2 id={title}>{t("Enhance Prompt","تحسين الوصف")}</h2>
-        <p>{t("Organize your wording without translating it. Review before applying.",
-          "رتّب وصفك دون ترجمته. راجع النص قبل التطبيق.")}</p>
+        <p>{t("Review the structure and any suggested direction before applying.",
+          "راجع ترتيب الوصف وأي اقتراحات فنية قبل التطبيق.")}</p>
       </header>
       <label>{t("Template","القالب")}
         <select value={template} disabled={edited} onChange={e=>{
           const next=e.target.value as Template;
           setTemplate(next);
-          setDraft(enhancePrompt(original??prompt,next,locale));
+          setDraft(enhancePrompt(original??prompt,next,locale,limit));
         }}>
           {(Object.keys(templates) as Template[]).map(id=><option key={id} value={id}>{t(templates[id][0],templates[id][1])}</option>)}
         </select>
