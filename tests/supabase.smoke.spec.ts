@@ -94,7 +94,10 @@ test("confirmed accounts can complete sandbox jobs and only see their own privat
   await expect(page.getByRole("heading", { name: "Image Studio" })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Model", exact: true })).toHaveValue("flux-schnell");
   for (const [index, model] of ["birefnet", "aura-sr", "flux-edit"].entries()) {
-    await page.goto(`/en/tools?model=${model}`);
+    // Exercise the existing test provider separately from the unavailable public upscaler.
+    await page.goto("/en/tools?model=birefnet&mode=sandbox");
+    await expect(page.getByText("Sandbox. Jobs return test samples and use test credits.")).toBeVisible();
+    await page.getByRole("combobox",{name:"Model",exact:true}).selectOption(model);
     await page.getByLabel("Reference image").setInputFiles("public/brand/favicon.png");
     await page.getByRole("checkbox").check();
     if (model === "flux-edit") await page.getByRole("textbox", { name: "Prompt", exact: true }).fill("Change the style.");

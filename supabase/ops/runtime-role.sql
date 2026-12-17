@@ -62,6 +62,9 @@ grant select, insert, delete on private.recovery_sessions to faypik_runtime;
 grant select, insert, update, delete on private.creative_drafts, private.creative_favorites to faypik_runtime;
 grant select, insert, update on private.account_privacy_requests to faypik_runtime;
 grant select, insert, update on private.brand_kits to faypik_runtime;
+grant select on private.launch_gates, private.promo_approvals to faypik_runtime;
+grant select, insert on private.promo_claims to faypik_runtime;
+grant select, insert, delete on private.signup_permits to faypik_runtime;
 grant select, insert on private.generation_prices to faypik_runtime;
 grant usage on sequence private.generation_ledger_id_seq, private.audit_events_id_seq to faypik_runtime;
 -- PostgreSQL also requires an UPDATE privilege on the table for SELECT FOR UPDATE.
@@ -79,6 +82,7 @@ begin
     'private.recovery_sessions'::regclass, 'private.staff'::regclass,
     'private.creative_drafts'::regclass, 'private.creative_favorites'::regclass,
     'private.account_privacy_requests'::regclass, 'private.generation_prices'::regclass,
+    'private.launch_gates'::regclass, 'private.signup_permits'::regclass, 'private.promo_claims'::regclass, 'private.promo_approvals'::regclass,
     'private.brand_kits'::regclass
   ]
   loop
@@ -87,5 +91,18 @@ begin
   end loop;
 end;
 $policy$;
+
+grant select on private.workers_ai_permits, private.workers_ai_runs to faypik_runtime;
+grant insert (permit_id, account_hash, workspace_id, reserved),
+  update (state, finished_at, neurons, asset_id) on private.workers_ai_runs to faypik_runtime;
+drop policy if exists operator_run_insert on private.workers_ai_runs;
+create policy operator_run_insert on private.workers_ai_runs for insert to faypik_runtime with check (state='running');
+drop policy if exists operator_run_update on private.workers_ai_runs;
+create policy operator_run_update on private.workers_ai_runs for update to faypik_runtime
+  using (state='running') with check (state in ('saved','review'));
+drop policy if exists operator_run_read on private.workers_ai_runs;
+create policy operator_run_read on private.workers_ai_runs for select to faypik_runtime using (true);
+drop policy if exists operator_permit_read on private.workers_ai_permits;
+create policy operator_permit_read on private.workers_ai_permits for select to faypik_runtime using (true);
 
 commit;

@@ -1,13 +1,13 @@
 "use client";
 
-import { AudioLines, Folder, ImageUp, Maximize, Paintbrush, ScanLine, Plug } from "lucide-react";
+import { AudioLines, Folder, Plug } from "lucide-react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { ToolGallery } from "./tool-gallery";
 import { useState, type FormEvent } from "react";
 import { useProjects } from "../lib/local-store";
 import { href, label, pick, type Locale } from "../lib/routes";
-import { Generation } from "./generation";
-import { changeWorkspace, useCloudWorkspace } from "./cloud-workspace";
+
+import { useCloudWorkspace } from "./cloud-workspace";
 import { PageHeading } from "./shell";
 
 export function Projects({ locale }: { locale: Locale }) {
@@ -24,7 +24,7 @@ export function Projects({ locale }: { locale: Locale }) {
     setBusy(true);
     setMessage("");
     try {
-      await changeWorkspace(body);
+      await cloud.change(body);
       await cloud.reload();
       return true;
     } catch {
@@ -104,12 +104,6 @@ export function Projects({ locale }: { locale: Locale }) {
 }
 
 const toolGroups = {
-  tools: [
-    { icon: ImageUp, name: ["Image upscaling", "رفع دقة الصورة"], detail: ["Increase detail and output resolution.", "زيادة التفاصيل ودقة المخرجات."] },
-    { icon: ScanLine, name: ["Background removal", "إزالة الخلفية"], detail: ["Isolate a subject for compositing.", "فصل العنصر لاستخدامه في تصميم آخر."] },
-    { icon: Paintbrush, name: ["Generative fill", "الملء التوليدي"], detail: ["Replace an area using a text prompt.", "استبدال جزء من الصورة بوصف نصي."] },
-    { icon: Maximize, name: ["Image expansion", "توسيع الصورة"], detail: ["Extend the image beyond its original frame.", "توسيع الصورة خارج حدود إطارها الأصلي."] },
-  ],
   assistant: [
     { icon: AudioLines, name: ["GPT", "GPT"], detail: ["Develop prompts and production briefs.", "إعداد أوصاف التوليد وملخصات الإنتاج."] },
     { icon: AudioLines, name: ["Claude", "Claude"], detail: ["Refine concepts and visual direction.", "صقل الأفكار والاتجاه البصري."] },
@@ -122,38 +116,14 @@ const toolGroups = {
   ],
 } as const;
 
-export function Tools({ locale, route }: { locale: Locale; route: keyof typeof toolGroups }) {
-  const query = useSearchParams();
-  const selected = query.get("model");
+export function Tools({ locale, route }: { locale: Locale; route: "tools" | keyof typeof toolGroups }) {
   const t = (en: string, ar: string) => pick(locale, en, ar);
+  if (route === "tools") return <ToolGallery locale={locale} />;
   const descriptions = {
-    tools: t("Choose an image editing operation.", "اختار عملية تعديل للصور."),
     assistant: t("Planned assistants for prompts and creative direction.", "المساعدون المخططون لكتابة الأوصاف والتوجيه الإبداعي."),
     connections: t("Planned workspace access from external AI clients via MCP.", "الوصول المخطط لمساحة العمل من تطبيقات الذكاء الاصطناعي عبر MCP."),
   };
 
-  if (route === "tools") {
-    const editing = [
-      ["birefnet", "Background removal", "إزالة الخلفية", ScanLine],
-      ["aura-sr", "Image upscaling", "رفع دقة الصورة", ImageUp],
-      ["flux-edit", "Image to image", "توليد من صورة", Paintbrush],
-    ] as const;
-    const active = editing.find(([id]) => id === selected);
-    return <>
-      <PageHeading title={active ? t(active[1], active[2]) : label(locale, route)} description={descriptions.tools} />
-      <div className="card-grid">
-        {editing.map(([id, en, ar, Icon]) => <article className="panel" key={id}>
-          <span className="tool-icon"><Icon size={20} /></span><h2>{t(en, ar)}</h2>
-          <Link className="button secondary" href={href(locale, "tools", { model: id })}>{t("Open tool", "افتح الأداة")}</Link>
-        </article>)}
-        {!active && toolGroups.tools.slice(2).map(({ name, detail, icon: Icon }) => <article className="panel" key={name[0]}>
-          <span className="tool-icon"><Icon size={20} /></span><h2>{t(name[0], name[1])}</h2>
-          <p>{t(detail[0], detail[1])}</p><small>{t("Planned", "قيد التخطيط")}</small>
-        </article>)}
-      </div>
-      {active && <section className="section"><Generation locale={locale} editor /></section>}
-    </>;
-  }
   return (
     <>
       <PageHeading title={label(locale, route)} description={descriptions[route]} />

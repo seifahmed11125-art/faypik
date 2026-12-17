@@ -2,6 +2,8 @@
 
 import { useMemo, useSyncExternalStore } from "react";
 
+import { storageKey, useBrowserScope } from "../components/browser-scope";
+
 const changed = "filuma:storage";
 
 function subscribe(notify: () => void) {
@@ -13,9 +15,9 @@ function subscribe(notify: () => void) {
   };
 }
 
-function read(key: string, legacyKey?: string) {
+function read(key: string) {
   try {
-    return localStorage.getItem(key) ?? (legacyKey ? localStorage.getItem(legacyKey) : null) ?? "[]";
+    return localStorage.getItem(key) ?? "[]";
   } catch {
     return "[]";
   }
@@ -30,13 +32,16 @@ export function parseList<T>(raw: string, isItem: (item: unknown) => item is T):
   }
 }
 
-export function useLocalList<T>(key: string, isItem: (item: unknown) => item is T, legacyKey?: string) {
-  const raw = useSyncExternalStore(subscribe, () => read(key, legacyKey), () => "[]");
+export function useLocalList<T>(name: string, isItem: (item: unknown) => item is T) {
+  const scope=useBrowserScope();
+  const key=storageKey(scope,name);
+  const raw = useSyncExternalStore(subscribe, () => scope.owner==="guest" && !scope.signal.aborted ? read(key) : "[]", () => "[]");
   const items = useMemo(() => parseList(raw, isItem), [raw, isItem]);
 
   function update(change: (previous: T[]) => T[]) {
     try {
-      const current = parseList(read(key, legacyKey), isItem);
+      if(scope.owner!=="guest" || scope.signal.aborted) return false;
+      const current = parseList(read(key), isItem);
       localStorage.setItem(key, JSON.stringify(change(current)));
       window.dispatchEvent(new Event(changed));
       return true;
@@ -55,7 +60,11 @@ export type Draft = {
   prompt: string;
   ratio: string;
   seconds?: string;
+  resolution?: string;
   reference?: string;
+  seed?: string;
+  negative?: string;
+  count?: number;
 };
 
 export type Project = { id: string; name: string; drafts: Draft[] };
@@ -66,6 +75,10 @@ export function isDraft(value: unknown): value is Draft {
   return typeof item.id === "string" && (item.kind === "Image" || item.kind === "Video")
     && typeof item.model === "string" && typeof item.prompt === "string" && typeof item.ratio === "string"
     && (item.seconds === undefined || typeof item.seconds === "string")
+    && (item.resolution === undefined || ["480p","580p","720p"].includes(item.resolution))
+    && (item.seed === undefined || typeof item.seed === "string")
+    && (item.negative === undefined || typeof item.negative === "string")
+    && (item.count === undefined || item.count === 1 || item.count === 3)
     && (item.reference === undefined || typeof item.reference === "string");
 }
 

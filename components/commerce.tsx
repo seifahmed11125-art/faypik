@@ -1,10 +1,15 @@
 "use client";
 
+import type { Preview } from "../lib/server/fx";
+
+import { identityChanged, scopedFetch, useBrowserScope, type BrowserScope } from "./browser-scope";
+import { Turnstile } from "./turnstile";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { billingTermsVersion, money, type Offer, type Tier } from "../lib/commerce";
-import { creditPacks, plans, type PlanId } from "../lib/pricing";
+import { PriceGuide } from "./plan-guide";
+import { plans, type PlanId } from "../lib/pricing";
 import { models, type ModelId } from "../lib/generation";
 import { href, pick, type Locale } from "../lib/routes";
 import { PageHeading } from "./shell";
@@ -23,6 +28,9 @@ const issueLabels: Record<string, readonly [string,string]> = {
   file_in_use: ["A generation request is using this reference.", "فيه طلب توليد بيستخدم الصورة المرجعية دي."],
   credentials_invalid: ["Check your credentials and confirm your email.", "راجع بيانات الدخول وأكّد بريدك."],
   invalid_request: ["Check the form and try again.", "راجع البيانات وجرّب تاني."],
+  captcha_required: ["Complete verification and try again.", "أكمل التحقق وحاول مجددًا."],
+  verification_failed: ["Verification failed. Try again later.", "تعذّر التحقق. حاول لاحقًا."],
+  signup_unavailable: ["Registration unavailable. Use a permanent address or request review.", "التسجيل غير متاح. استخدم بريدًا دائمًا أو اطلب المراجعة."],
   rate_limited: ["Too many requests. Try again later.", "طلبات كثيرة. جرّب لاحقًا."],
   mfa_required: ["Verify your authenticator in Account to continue.", "أكّد تطبيق المصادقة من صفحة الحساب."],
   admin_mfa_required: ["Verify your authenticator in Account to open the dashboard.", "أكّد تطبيق المصادقة من صفحة الحساب."],
@@ -39,25 +47,28 @@ function issueText(locale: Locale, code: string) {
   return pick(locale, en, ar);
 }
 
-async function call<T>(path: string, body?: Record<string, unknown>): Promise<T> {
-  const response = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : undefined);
+async function call<T>(path: string, body?: Record<string, unknown>, scope?:BrowserScope): Promise<T> {
+  const init = body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : undefined;
+  const response=scope?await scopedFetch(scope,path,init):await fetch(path,init);
   const data = await response.json().catch(() => ({}));
+  scope?.signal.throwIfAborted();
   if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "unavailable");
+  if(path==="/api/account" && ["login","logout","mfa-verify","password"].includes(String(body?.action))) identityChanged();
   return data as T;
 }
 
-function useRemote<T>(path: string) {
+function useRemote<T>(path: string,scope?:BrowserScope) {
   const [data, setData] = useState<T>();
   const [issue, setIssue] = useState("");
   const [loading, setLoading] = useState(!review);
   const load = useCallback(async (signal?: AbortSignal) => {
     if (review) return;
     try {
-      const value = await call<T>(path);
+      const value = await call<T>(path,undefined,scope);
       if (!signal?.aborted) { setData(value); setIssue(""); }
     } catch (error) { if (!signal?.aborted) { setData(undefined); setIssue((error as Error).message); } }
     finally { if (!signal?.aborted) setLoading(false); }
-  }, [path]);
+  }, [path,scope]);
   useEffect(() => {
     const controller = new AbortController();
     queueMicrotask(() => { if (!controller.signal.aborted) void load(controller.signal); });
@@ -91,61 +102,12 @@ function Plan({ locale, plan }: { locale: Locale; plan: Tier }) {
   return <>{pick(locale, en, ar)}</>;
 }
 
-export function Pricing({ locale }: { locale: Locale }) {
-  const t = (en: string, ar: string) => pick(locale, en, ar);
+export function Pricing({ locale, fx }: { locale: Locale; fx:Preview }) {
   const catalog = useRemote<{ environment: "test" | "live" | null; offers: Offer[] }>("/api/billing?catalogue=1");
-  // USD is the base price. EGP is an independent regional target, not an FX conversion.
-  const [currency, setCurrency] = useState<"EGP" | "USD">("USD");
-  const options = catalog.data?.offers.filter((offer) => offer.currency === currency) ?? [];
-  const amount = (usd: number, egp: number) => money((currency === "USD" ? usd : egp) * 100, currency, locale);
-  const checkoutOpen = Boolean(catalog.data?.environment);
   return <>
-    <PageHeading title={t("Plans & credits", "الباقات والأرصدة")}
-      description={t("One credit is $0.01 of listed value. Every model shows its credit price before it runs, so the bill is never a surprise.", "الرصيد الواحد = ٠٫٠١ دولار من القيمة المعلنة. كل موديل يعرض سعره بالرصيد قبل التشغيل، فالفاتورة مش هتكون مفاجأة.")} />
-    {catalog.data?.environment === "test" && <p className="notice">{t("Payment test mode", "وضع اختبار الدفع")}</p>}
-    {!checkoutOpen && !catalog.loading && <p className="notice">{t("Launch pricing preview. Checkout opens after the merchant account is approved; nothing is charged today.", "معاينة أسعار الإطلاق. الدفع يفتح بعد اعتماد حساب التاجر، ومفيش أي مبلغ بيتحصّل دلوقتي.")}</p>}
     <Feedback locale={locale} error={catalog.issue} loading={catalog.loading} />
-    <div className="filters" aria-label={t("Currency", "العملة")}>
-      {(["USD", "EGP"] as const).map((code) => <button key={code} type="button" aria-pressed={currency === code} onClick={() => setCurrency(code)}>{code}</button>)}
-    </div>
-    <div className="card-grid pricing-grid">
-      {plans.map((plan) => {
-        const offer = options.find((item) => item.plan === plan.id && item.kind === "subscription");
-        const price = plan.id === "free" ? amount(0, 0) : amount(plan.usd, plan.egp);
-        const imageEstimate = Math.floor(plan.credits / 5);
-        const clipEstimate = Math.floor(plan.credits / 50);
-        return <article className={`panel plan ${plan.id === "creator" ? "plan-featured" : ""}`} key={plan.id}>
-          <h2><Plan locale={locale} plan={plan.id} /></h2>
-          <div className="price"><strong>{price}</strong>{plan.usd > 0 && <small>{t("per month", "شهريًا")}</small>}</div>
-          <p>{pick(locale, plan.audience[0], plan.audience[1])}</p>
-          <ul className="plan-points">
-            <li>{plan.id === "free"
-              ? t(`${plan.welcomeCredits} welcome credits, one time`, `${plan.welcomeCredits} رصيد ترحيبي لمرة واحدة`)
-              : t(`${plan.credits.toLocaleString("en-US")} credits every month`, `${plan.credits.toLocaleString("en-US")} رصيد شهريًا`)}</li>
-            {plan.credits > 0 && <li>{t(`≈ ${imageEstimate.toLocaleString("en-US")} images or ${clipEstimate} × 5s clips`, `≈ ${imageEstimate.toLocaleString("en-US")} صورة أو ${clipEstimate} مقطع ٥ ثوانٍ`)}</li>}
-            <li>{t(`${plan.parallel} parallel request${plan.parallel > 1 ? "s" : ""} · ${plan.dailyJobs} requests/day`, `${plan.parallel} طلب متزامن · ${plan.dailyJobs} طلب يوميًا`)}</li>
-            <li>{t(`Up to ${plan.maxImage === "1024" ? "1K" : plan.maxImage === "2048" ? "2K" : "4K"} images`, `حتى ${plan.maxImage === "1024" ? "1K" : plan.maxImage === "2048" ? "2K" : "4K"} للصور`)}{plan.videoAudio ? t(" · video with audio", " · فيديو بصوت") : ""}</li>
-            <li>{plan.commercial ? t("Commercial licence", "ترخيص تجاري") : t("Personal use only", "استخدام شخصي فقط")}{plan.watermark ? t(" · watermark", " · علامة مائية") : ""}{plan.priority ? t(" · priority queue", " · أولوية في الطابور") : ""}</li>
-          </ul>
-          <div className="card-actions">{offer
-            ? <Link className="button primary" href={href(locale, "billing", { offer: offer.id })}>{t("Subscribe", "اشترك")}</Link>
-            : plan.id === "free"
-              ? <Link className="button secondary" href={href(locale, "account")}>{t("Start free", "ابدأ مجانًا")}</Link>
-              : <Link className="button secondary" href={href(locale, "account")}>{t("Request early access", "اطلب وصولًا مبكرًا")}</Link>}</div>
-        </article>;
-      })}
-    </div>
-    <p className="fine-print">{t("Credits never expire while a paid plan is active. Unused subscription credits carry over for one billing period. Model prices are published per generation and re-verified weekly against provider invoices.", "الأرصدة لا تنتهي أثناء سريان باقة مدفوعة، ورصيد الباقات غير المستخدم يُرحّل لفترة فوترة واحدة. أسعار الموديلات معلنة لكل تشغيل وتُراجع أسبوعيًا مقابل فواتير المزود.")}</p>
-    <section className="section">
-      <h2>{t("Credit packs", "باقات الرصيد")}</h2>
-      <p>{t("Add credits any time without changing your plan.", "أضف أرصدة في أي وقت بدون تغيير باقتك.")}</p>
-      <div className="card-grid">{creditPacks.map((pack) => <article className="panel" key={pack.credits}>
-        <h2>{pick(locale, pack.name[0], pack.name[1])}</h2>
-        <div className="price"><strong>{amount(pack.usd, pack.egp)}</strong></div>
-        <p>{t(`≈ ${Math.floor(pack.credits / 5).toLocaleString("en-US")} standard images or ${Math.floor(pack.credits / 50)} × 5s clips`, `≈ ${Math.floor(pack.credits / 5).toLocaleString("en-US")} صورة أو ${Math.floor(pack.credits / 50)} مقطع ٥ ثوانٍ`)}</p>
-        <div className="card-actions"><Link className="button secondary" href={href(locale, "account")}>{checkoutOpen ? t("Buy credits", "اشترِ رصيدًا") : t("Available at launch", "متاح عند الإطلاق")}</Link></div>
-      </article>)}</div>
-    </section>
+    <PriceGuide fx={fx} locale={locale} offers={catalog.data?.offers ?? []}
+      environment={catalog.data?.environment ?? null} loading={catalog.loading} />
   </>;
 }
 
@@ -166,7 +128,7 @@ export function Account({ locale }: { locale: Locale }) {
     const button = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
     const action = button?.value ?? "login";
     void change.act(async () => {
-      await call("/api/account", { action, email: form.get("email"), password: form.get("password") });
+      await call("/api/account", { ...Object.fromEntries(form), action });
       if (action === "login") {
         if (billingReturn) window.location.assign(billingReturn);
         else await account.reload();
@@ -192,9 +154,10 @@ export function Account({ locale }: { locale: Locale }) {
     {account.issue === "sign_in_required" && <form className="panel form-stack account-form" onSubmit={sign}>
       <label>{t("Email", "البريد الإلكتروني")}<input name="email" type="email" required maxLength={254} autoComplete="email" /></label>
       <label>{t("Password", "كلمة المرور")}<input name="password" type="password" minLength={8} autoComplete="current-password" /></label>
+      <Turnstile locale={locale} busy={change.busy}/>
       <div className="card-actions">
         <button className="button primary" value="login" disabled={change.busy}>{t("Sign in", "دخول")}</button>
-        <button className="button secondary" value="signup" disabled={change.busy}>{t("Create account", "أنشئ حسابًا")}</button>
+        <span>{t("Public signup is closed.", "التسجيل العام مغلق.")}</span>
         <button className="button secondary" value="recovery" disabled={change.busy}>{t("Reset password", "استرجاع كلمة المرور")}</button>
       </div>
     </form>}
@@ -209,6 +172,7 @@ export function Account({ locale }: { locale: Locale }) {
           <button className="button secondary" disabled={change.busy}>{t("Save profile", "احفظ الملف")}</button>
         </form>
         <form className="panel form-stack" onSubmit={(event) => submit(event, "password")}>
+          {!recovery && <Turnstile locale={locale} busy={change.busy}/>}
           <h2>{t("Change password", "تغيير كلمة المرور")}</h2>
           {!recovery && <label>{t("Current password", "كلمة المرور الحالية")}<input name="currentPassword" type="password" autoComplete="current-password" required /></label>}
           <label>{t("New password", "كلمة المرور الجديدة")}<input name="password" type="password" autoComplete="new-password" minLength={12} required /></label>
@@ -236,6 +200,8 @@ function AccountPrivacy({ locale }: { locale: Locale }) {
   const t = (en: string, ar: string) => pick(locale, en, ar);
   const change = useMutation();
   const [requested, setRequested] = useState<string | null>();
+  const exporting=useRef<AbortController|null>(null);
+  useEffect(()=>()=>exporting.current?.abort(),[]);
   const [showRequest, setShowRequest] = useState(false);
   const load = useCallback(async (signal: AbortSignal) => {
     try {
@@ -255,9 +221,14 @@ function AccountPrivacy({ locale }: { locale: Locale }) {
       "نزّل بيانات حسابك بصيغة JSON. الصور والفيديوهات تقدر تنزّلها من الملفات وسجل التوليد.")}</p>
     <div className="card-actions">
       <button type="button" className="button secondary" disabled={change.busy} onClick={() => void change.act(async () => {
-        const response = await fetch("/api/account/export", { method: "POST" });
+        exporting.current?.abort();
+        const controller=exporting.current=new AbortController();
+        const response = await fetch("/api/account/export", { method: "POST",signal:controller.signal });
         if (!response.ok) throw new Error((await response.json()).error);
-        const url = URL.createObjectURL(await response.blob());
+        const blob=await response.blob();
+        controller.signal.throwIfAborted();
+        const url=URL.createObjectURL(blob);
+        controller.signal.addEventListener("abort",()=>URL.revokeObjectURL(url),{once:true});
         const link = document.createElement("a");
         link.href = url; link.download = "filuma-account.json";
         link.click();
@@ -284,6 +255,7 @@ function AccountPrivacy({ locale }: { locale: Locale }) {
       <p>{t("New generation and checkout pause while an account deletion request is pending. Billing records may need to be retained.",
         "التوليد الجديد والدفع بيتوقفوا لحد ما طلب الحذف يتراجع. بعض سجلات الفوترة ممكن نحتاج نحتفظ بيها.")}</p>
       <label>{t("Current password", "كلمة المرور الحالية")}<input name="password" type="password" autoComplete="current-password" required /></label>
+      <Turnstile locale={locale} busy={change.busy}/>
       <label>{t("Type DELETE to confirm", "اكتب DELETE للتأكيد")}<input name="confirmation" pattern="DELETE" required /></label>
       <button className="button primary" disabled={change.busy}>{t("Confirm request", "أكّد الطلب")}</button>
     </form>}
@@ -300,7 +272,8 @@ export function Billing({ locale }: { locale: Locale }) {
   const t = (en: string, ar: string) => pick(locale, en, ar);
   const query = useSearchParams();
   const selected = query.get("offer");
-  const data = useRemote<Billing>("/api/billing");
+  const scope=useBrowserScope();
+  const data = useRemote<Billing>("/api/billing",scope);
   const catalog = useRemote<{ offers: Offer[] }>("/api/billing?catalogue=1");
   const change = useMutation();
   const offer = catalog.data?.offers.find(({ id }) => id === selected);
@@ -314,7 +287,7 @@ export function Billing({ locale }: { locale: Locale }) {
     const form = new FormData(event.currentTarget);
     void change.act(async () => {
       const { url } = await call<{ url: string }>("/api/billing", { action: "checkout", offerId: offer.id, locale,
-        ...Object.fromEntries(form) });
+        ...Object.fromEntries(form) },scope);
       if (new URL(url).origin !== "https://accept.paymob.com") throw new Error("unavailable");
       window.location.assign(url);
     });
@@ -351,7 +324,7 @@ export function Billing({ locale }: { locale: Locale }) {
             ? <div className="card-actions">
               <button className="button secondary" onClick={() => setConfirm(undefined)}>{t("Keep subscription", "احتفظ بالاشتراك")}</button>
               <button className="button primary" disabled={change.busy} onClick={() => void change.act(async () => {
-                await call("/api/billing", { action: "cancel", id: sub.id }); setConfirm(undefined); await data.reload();
+                await call("/api/billing", { action: "cancel", id: sub.id },scope); setConfirm(undefined); await data.reload();
               })}>{t("Confirm cancellation", "أكّد الإلغاء")}</button></div>
             : <button className="button secondary" onClick={() => setConfirm(sub.id)}>{t("Stop renewal", "أوقف التجديد")}</button>)}
         </li>)}</ul>
@@ -369,7 +342,8 @@ export function Billing({ locale }: { locale: Locale }) {
 
 export function Files({ locale }: { locale: Locale }) {
   const t = (en: string, ar: string) => pick(locale, en, ar);
-  const data = useRemote<{ ready: boolean; files: { id: string; display_name: string; mime_type: string; byte_size: number; upload_state: string }[] }>("/api/files");
+  const scope=useBrowserScope();
+  const data = useRemote<{ ready: boolean; files: { id: string; display_name: string; mime_type: string; byte_size: number; upload_state: string }[] }>("/api/files",scope);
   const change = useMutation();
   const [deleteId, setDeleteId] = useState<string>();
   function upload(event: FormEvent<HTMLFormElement>) {
@@ -378,7 +352,7 @@ export function Files({ locale }: { locale: Locale }) {
     const file = new FormData(form).get("file");
     if (!(file instanceof File) || !file.size) return;
     void change.act(async () => {
-      const result = await fetch("/api/files?" + new URLSearchParams({ name: file.name }), { method: "POST", body: file, headers: { "Content-Type": file.type } });
+      const result = await scopedFetch(scope,"/api/files?" + new URLSearchParams({ name: file.name }), { method: "POST", body: file, headers: { "Content-Type": file.type } });
       if (!result.ok) throw new Error((await result.json()).error);
       form.reset();
       await data.reload();
@@ -402,7 +376,7 @@ export function Files({ locale }: { locale: Locale }) {
           <button type="button" className="button secondary" disabled={change.busy} onClick={() => {
             if (deleteId !== file.id && file.upload_state === "ready") { setDeleteId(file.id); return; }
             void change.act(async () => {
-              const response = await fetch(`/api/files/${file.id}`, { method: "DELETE" });
+              const response = await scopedFetch(scope,`/api/files/${file.id}`, { method: "DELETE" });
               await data.reload();
               if (!response.ok) throw new Error((await response.json()).error);
               setDeleteId(undefined);

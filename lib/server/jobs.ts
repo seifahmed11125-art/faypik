@@ -1,5 +1,7 @@
+import { fixedRequest } from "./rate-card";
 import { advancedCapabilities, isModel, models, needsPrompt, referenceLimit, type JobSummary, type Mode, type ModelId, type ProjectSummary, type QuoteSummary } from "../generation";
-import { commercialGeneration, integerSetting, Problem } from "./config";
+import { checkBudget, checkFunding, liveEligibility } from "./financial-guard";
+import { commercialGeneration, Problem } from "./config";
 import { enforceGenerationPolicy, entitlement } from "./entitlements";
 import { approvedPrice } from "./prices";
 import { storageUsage } from "./files";
@@ -52,6 +54,7 @@ export async function jobList(scope: Scope, mode: Mode) {
 }
 
 export async function quote(scope: Scope, mode: Mode, body: Record<string, unknown>) {
+  fixedRequest(body);
   const { modelId, ratio } = body;
   if (!isModel(modelId) || typeof ratio !== "string" || !(models[modelId].ratios as readonly string[]).includes(ratio)) {
     throw new Problem(400, "invalid_request");
@@ -68,8 +71,8 @@ export async function quote(scope: Scope, mode: Mode, body: Record<string, unkno
   if (seedValue !== null && !advancedCapabilities[modelId].seed) throw new Problem(400, "seed_unsupported");
   const negative = advancedCapabilities[modelId].negative && body.negativePrompt ? trimmed(body.negativePrompt, 500) : null;
   if (body.negativePrompt && !advancedCapabilities[modelId].negative) throw new Problem(400, "negative_unsupported");
+  if (mode === "live") await liveEligibility(database(), scope);
   const price = await approvedPrice(modelId, mode);
-  if (mode === "live" && (await entitlement(scope.workspaceId)).paused) throw new Problem(403, "workspace_paused");
   await balance(scope, mode);
 
   return database().begin(async (tx) => {
@@ -102,16 +105,19 @@ export async function quote(scope: Scope, mode: Mode, body: Record<string, unkno
   });
 }
 
-export async function retryQuote(scope: Scope, mode: Mode, jobId: string) {
+export async function retryQuote(scope: Scope, mode: Mode, jobId: string, referenceConsent=false) {
   const [previous] = await database()<{
     model_id: ModelId; project_id: string; prompt: string; ratio: string; reference_asset_id: string | null; seed: number | null; negative_prompt: string | null
   }[]>`select q.model_id, q.project_id, q.prompt, q.ratio, q.reference_asset_id, q.seed, q.negative_prompt
     from private.generation_jobs j join private.generation_quotes q on q.id = j.quote_id
     where j.id = ${jobId} and j.workspace_id = ${scope.workspaceId} and j.mode = ${mode}
-      and q.author_id = ${scope.userId} and j.state in ('failed','canceled')`;
+      and q.author_id = ${scope.userId} and j.state in ('failed','canceled')
+      and (j.mode='sandbox' or (j.dispatch_authorized_at is null and j.provider_request_id is null
+        and j.provider_billable_units is null and j.verified_cost_microusd is null and (j.state='failed' or j.attempts=0))
+        or (j.cost_confirmer is not null and j.usage_verified_at>=j.finished_at and j.verified_cost_microusd=0))`;
   if (!previous) throw new Problem(409, "retry_unavailable");
   return quote(scope, mode, { modelId: previous.model_id, projectId: previous.project_id, prompt: previous.prompt,
-    ratio: previous.ratio, referenceId: previous.reference_asset_id, referenceConsent: true, seed: previous.seed, negativePrompt: previous.negative_prompt });
+    ratio: previous.ratio, referenceId: previous.reference_asset_id, referenceConsent, seed: previous.seed, negativePrompt: previous.negative_prompt });
 }
 
 export async function submit(scope: Scope, mode: Mode, body: Record<string, unknown>) {
@@ -134,19 +140,26 @@ export async function submit(scope: Scope, mode: Mode, body: Record<string, unkn
     }
 
     const [offer] = await tx<{ credits: number; price_version: string; model_id: ModelId; max_cost_microusd: number; valid: boolean; reference_asset_id: string | null }[]>`
-      select q.credits, q.price_version, q.model_id, q.max_cost_microusd, q.reference_asset_id, q.expires_at > now() as valid
+      select q.credits, q.price_version, q.model_id, q.max_cost_microusd, q.reference_asset_id, q.expires_at > clock_timestamp() as valid
       from private.generation_quotes q join public.projects p on p.id = q.project_id and p.workspace_id = q.workspace_id
       where q.id = ${quoteId} and q.workspace_id = ${scope.workspaceId} and q.mode = ${mode}
         and q.author_id = ${scope.userId} and p.archived_at is null
+        and not exists (select 1 from private.generation_quotes slot where slot.variation_batch=q.id)
     `;
     if (!offer) throw new Problem(404, "quote_not_found");
-    if (!offer.valid || (await approvedPrice(offer.model_id, mode, tx)).version !== offer.price_version) throw new Problem(409, "quote_expired");
+    const price = await approvedPrice(offer.model_id, mode, tx);
+    if (!offer.valid || price.version !== offer.price_version || price.credits !== offer.credits ||
+        price.maximum !== offer.max_cost_microusd || (mode === "live" && price.maximum <= 0)) throw new Problem(409, "quote_expired");
     if (offer.reference_asset_id) {
       const [active] = await tx`select 1 from public.assets where id = ${offer.reference_asset_id}
         and workspace_id = ${scope.workspaceId} and upload_state = 'ready' and hidden_at is null for share`;
       if (!active) throw new Problem(404, "reference_unavailable");
     }
-    if (mode === "live") await enforceGenerationPolicy(tx, scope.workspaceId);
+    if (mode === "live") {
+      await liveEligibility(tx, scope);
+      await enforceGenerationPolicy(tx, scope.workspaceId);
+      await checkFunding(tx,scope.workspaceId,account.available,offer.credits);
+    }
     if (account.available < offer.credits) throw new Problem(409, "insufficient_credits");
     const [{ count }] = await tx<{ count: number }[]>`
       select count(*)::integer as count from private.generation_jobs where workspace_id = ${scope.workspaceId}
@@ -160,23 +173,7 @@ export async function submit(scope: Scope, mode: Mode, body: Record<string, unkn
       if (await storageUsage(tx, scope.workspaceId) + BigInt(reservedBytes) > BigInt(plan.storage_bytes)) {
         throw new Problem(409, "storage_limit");
       }
-      // Serialize the cost cap across accounts. Pending work can run after midnight.
-      await tx`select pg_advisory_xact_lock(9928541)`;
-      const [{ daily, monthly }] = await tx<{ daily: string; monthly: string }[]>`
-        select coalesce(sum(q.max_cost_microusd) filter (where j.finished_at is null
-          or j.finished_at >= date_trunc('day', now(), 'UTC')), 0)::text as daily,
-          coalesce(sum(q.max_cost_microusd), 0)::text as monthly
-        from private.generation_jobs j join private.generation_quotes q on q.id = j.quote_id
-        where j.mode = 'live' and j.state <> 'canceled' and (
-          j.finished_at >= date_trunc('month', now(), 'UTC') or j.finished_at is null
-        )
-      `;
-      const exceedsDay = Number(daily) + offer.max_cost_microusd > integerSetting("FAYPIK_LIVE_DAILY_MAX_MICROUSD");
-      const exceedsMonth = process.env.FAYPIK_LIVE_MONTHLY_MAX_MICROUSD
-        && Number(monthly) + offer.max_cost_microusd > integerSetting("FAYPIK_LIVE_MONTHLY_MAX_MICROUSD");
-      if (exceedsDay || exceedsMonth) {
-        throw new Problem(429, "provider_budget_reached");
-      }
+      await checkBudget(tx,scope.workspaceId,offer.max_cost_microusd);
     }
 
     const [job] = await tx<{ id: string }[]>`
@@ -204,7 +201,9 @@ export async function finish(jobId: string, terminal: "succeeded" | "failed" | "
       join private.generation_quotes q on q.id = j.quote_id
       where j.id = ${jobId} and ${options.lease
         ? tx`j.lease_token = ${options.lease} and j.state in ('submitting', 'queued', 'running')`
-        : tx`j.state = 'reserved' and j.workspace_id = ${options.scope?.workspaceId ?? null} and j.mode = ${options.mode ?? null}`}
+        : tx`j.state = 'reserved' and j.attempts=0 and j.lease_token is null and j.dispatch_authorized_at is null
+          and j.provider_request_id is null and j.provider_billable_units is null and j.workspace_id = ${options.scope?.workspaceId ?? null} and j.mode = ${options.mode ?? null}`}
+      and (${terminal} <> 'canceled' or j.state='reserved')
       for update of j
     `;
     if (!job) return false;

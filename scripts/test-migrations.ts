@@ -3,7 +3,7 @@
  *
  * Starts a disposable PostgreSQL cluster with embedded-postgres (no Docker, no paid service), creates
  * the minimal Supabase fixtures the migrations depend on, then verifies both paths:
- *   1. a fresh database receiving all six migrations in order;
+ *   1. a fresh database receiving all migrations in order;
  *   2. an existing database that stops at migration five, holds legacy plans/offers/orders and
  *      subscriptions, then receives the Filuma plan migration without losing or orphaning rows.
  *
@@ -34,7 +34,10 @@ create table auth.users (
   email text unique,
   email_confirmed_at timestamptz
 );
-create function auth.uid() returns uuid language sql stable as $$ select null::uuid $$;
+grant usage on schema auth to authenticated;
+create function auth.uid() returns uuid language sql stable as $$
+  select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid
+$$;
 create schema storage;
 create table storage.buckets (
   id text primary key,
@@ -86,7 +89,7 @@ async function main() {
 
     const files = (await readdir(migrationsDir)).filter((name) => name.endsWith(".sql")).sort();
     console.log("migrations:", files.join(", "));
-    assert(files.length === 9, "expected nine migrations");
+    assert(files.length === 15, "expected fifteen migrations");
     const planMigration = files[5];
 
     // ---- Path 1: fresh database -------------------------------------------------
@@ -97,11 +100,11 @@ async function main() {
     const planIds = await client.query<{ id: string }>("select id from private.commercial_plans order by id");
     assert(planIds.rows.map((row) => row.id).join(",") === "creator,free,lite,starter,studio", "fresh database has the five published plans");
     const freeGrant = await scalar(client, "select monthly_free_credits::text as value from private.commercial_plans where id = 'free'");
-    assert(freeGrant === "100", `free plan grants 100 welcome credits (got ${String(freeGrant)})`);
+    assert(freeGrant === "40", `free plan proposes 40 welcome credits (got ${String(freeGrant)})`);
     const buckets = await scalar(client, "select count(*)::text as value from storage.buckets where id in ('workspace-assets','generation-outputs') and public is false");
     assert(buckets === "2", "two private buckets");
     const rls = await scalar(client, "select count(*)::text as value from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname in ('public','private') and c.relkind = 'r' and c.relrowsecurity");
-    assert(rls === "23", `23 RLS-enabled tables (got ${String(rls)})`);
+    assert(rls === "29", `29 RLS-enabled tables (got ${String(rls)})`);
 
     let rejected = false;
     try {
@@ -119,6 +122,19 @@ async function main() {
     }
     const welcome = await scalar(client, "select monthly_free_credits::text as value from private.commercial_plans where id = 'free'");
     assert(welcome === String(plans.find((plan) => plan.id === "free")!.welcomeCredits), "free welcome grant matches lib/pricing.ts");
+
+    const runtimeSql = await readFile(join(root, "supabase/ops/runtime-role.sql"), "utf8");
+    await client.query(runtimeSql);
+    await client.query("create role runtime_login login password 'runtime-pass' in role faypik_runtime");
+    if (process.argv.includes("--klein-rehearsal")) {
+      const { rehearse }=await import("../tests/klein-benchmark.integration");
+      await rehearse(client,PORT);
+      return; // isolated fixture only, then normal cluster teardown
+    }
+    if (process.argv.includes("--security")) {
+      const {securityTests}=await import("../tests/launch.integration");
+      await securityTests(client,PORT);
+    }
 
     // ---- Brand kit storage and free-credit duplicate protection -------------------
     const brandUser = await client.query<{ id: string }>("insert into auth.users (email, email_confirmed_at) values ('brand@example.test', now()) returning id");
@@ -138,13 +154,13 @@ async function main() {
 
     await client.query("insert into private.generation_accounts (workspace_id, mode, available) values ($1,'live',0) on conflict do nothing", [brandId]);
     const grant = "welcome:" + brandId;
-    await client.query("insert into private.generation_ledger (workspace_id, mode, entry_type, delta_available, delta_reserved, grant_reference) values ($1,'live','grant',100,0,$2)", [brandId, grant]);
+    await client.query("insert into private.generation_ledger (workspace_id, mode, entry_type, delta_available, delta_reserved, grant_reference) values ($1,'live','grant',40,0,$2)", [brandId, grant]);
     let duplicate = false;
     try {
-      await client.query("insert into private.generation_ledger (workspace_id, mode, entry_type, delta_available, delta_reserved, grant_reference) values ($1,'live','grant',100,0,$2)", [brandId, grant]);
+      await client.query("insert into private.generation_ledger (workspace_id, mode, entry_type, delta_available, delta_reserved, grant_reference) values ($1,'live','grant',40,0,$2)", [brandId, grant]);
     } catch { duplicate = true; }
     assert(duplicate, "a duplicate welcome grant is rejected");
-    const ignored = await client.query("insert into private.generation_ledger (workspace_id, mode, entry_type, delta_available, delta_reserved, grant_reference) values ($1,'live','grant',100,0,$2) on conflict do nothing", [brandId, grant]);
+    const ignored = await client.query("insert into private.generation_ledger (workspace_id, mode, entry_type, delta_available, delta_reserved, grant_reference) values ($1,'live','grant',40,0,$2) on conflict do nothing", [brandId, grant]);
     assert(ignored.rowCount === 0, "on conflict do nothing keeps the welcome grant idempotent");
 
     // ---- Advanced settings are persisted on the priced quote ---------------------
@@ -152,9 +168,7 @@ async function main() {
     assert(await scalar(client, "select count(*)::text as value from pg_constraint where conrelid = 'private.generation_quotes'::regclass and contype = 'c' and pg_get_constraintdef(oid) like '%negative_prompt%'") === "1", "negative prompt length is bounded");
     assert(await scalar(client, "select count(*)::text as value from pg_constraint where conrelid = 'private.generation_quotes'::regclass and contype = 'c' and pg_get_constraintdef(oid) like '%seed%'") === "1", "seed range is bounded");
     // ---- Runtime role: brand_kits privileges and Auth isolation ------------------
-    const runtimeSql = await readFile(join(root, "supabase/ops/runtime-role.sql"), "utf8");
-    await client.query(runtimeSql);
-    await client.query("create role runtime_login login password 'runtime-pass' in role faypik_runtime");
+
     assert(await scalar(client, "select has_table_privilege('faypik_runtime','private.brand_kits','SELECT')::text as value") === "true", "runtime group can select brand kits");
     assert(await scalar(client, "select has_table_privilege('faypik_runtime','private.brand_kits','DELETE')::text as value") === "false", "runtime group cannot delete brand kits");
     assert(await scalar(client, "select has_table_privilege('faypik_runtime','auth.users','SELECT')::text as value") === "false", "runtime group cannot read auth.users");
@@ -208,13 +222,38 @@ async function main() {
       values ($1,$2,'test','legacy-sub','legacy-tx','pro','active', now() + interval '20 days')`, [legacyWorkspace.rows[0].id, order.rows[0].id]);
     await upgrade.query("insert into private.commercial_accounts (workspace_id, generation_paused) values ($1, false)", [legacyWorkspace.rows[0].id]);
 
-    await runFile(upgrade, planMigration);
+    for (const file of files.slice(files.indexOf(planMigration),-1)) await runFile(upgrade,file);
+    await upgrade.query(`with p as (
+      insert into private.workers_ai_permits(account_hash,workspace_id,operator_id,preset,free_verified,
+        observed_at,remaining_floor,shared_reserve,max_neurons,evidence_ref)
+      values(repeat('a',64),$1,$2,'flux-schnell-4-v1',true,now(),9000,200,500,'fixture')
+      returning id,account_hash,workspace_id,max_neurons)
+      insert into private.workers_ai_runs(permit_id,account_hash,workspace_id,reserved)
+        select id,account_hash,workspace_id,max_neurons from p`,[legacyWorkspace.rows[0].id,legacyUser.rows[0].id]);
+    await runFile(upgrade,files[files.length-1]);
+    assert(await scalar(upgrade,`select count(*)::text as value from private.workers_ai_runs r
+      join private.workers_ai_permits p on p.id=r.permit_id where p.preset='flux-schnell-4-v1'
+        and r.state='running' and r.reserved=500`)==="1","existing Schnell reservation preserved");
 
     assert(await scalar(upgrade, "select plan_id as value from private.billing_subscriptions where provider_subscription_id = 'legacy-sub'") === "starter", "subscription plan migrated pro → starter");
     assert(await scalar(upgrade, "select entitlement as value from private.billing_orders where provider_order_id = 'legacy-order'") === "starter", "order entitlement migrated pro → starter");
     assert(await scalar(upgrade, "select plan_id as value from private.billing_offers where name = 'Legacy Pro'") === "starter", "offer plan migrated pro → starter");
     assert(await scalar(upgrade, "select count(*)::text as value from private.commercial_plans") === "5", "plan catalogue still has exactly five rows after upgrade");
 
+    if (process.argv.includes("--security")) {
+      const {execFileSync}=await import("node:child_process");
+      await client.query("create database filuma_billing_test");
+      execFileSync(process.execPath,["--import","tsx","tests/billing.integration.ts"],{
+        stdio:"inherit",env:{...process.env,FAYPIK_DATABASE_URL:`postgres://postgres:postgres@127.0.0.1:${PORT}/filuma_billing_test`},
+      });
+    }
+    if(process.argv.includes("--generation")){
+      const {execFileSync}=await import("node:child_process");
+      await client.query("create database filuma_phase2_test");
+      execFileSync(process.execPath,["--import","tsx","tests/generation.integration.ts"],{
+        stdio:"inherit",env:{...process.env,FAYPIK_DATABASE_URL:`postgres://postgres:postgres@127.0.0.1:${PORT}/filuma_phase2_test`},
+      });
+    }
     console.log("\nMIGRATION TESTS PASSED: fresh install and populated upgrade path.");
   } finally {
     try { await upgrade?.end(); } catch { /* already closed */ }

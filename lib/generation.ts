@@ -31,7 +31,15 @@ export type JobSummary = {
   hasOutput: boolean;
 };
 export type QuoteSummary = { id: string; credits: number; expiresAt: string };
+export type VariationSummary = {
+  id:string; modelId:ModelId; projectId:string; accepted:number; recoverable:boolean; acceptedSlots:number[]|null; createdAt:string;
+};
+export type VariationBatch = {
+  id:string; modelId:ModelId; projectId:string; ratio:string; prompt:string; negativePrompt:string|null;
+  items:(QuoteSummary & { accepted:boolean; seed:number })[];
+};
 export type WorkspaceSummary = {
+  batches?: VariationSummary[];
   mode: Mode; credits: { available: number; reserved: number }; projects: ProjectSummary[]; jobs: JobSummary[]; availableModels: ModelId[];
 };
 

@@ -7,7 +7,7 @@ import { useState } from "react";
 import { useLocalList } from "../lib/local-store";
 import { href, pick, type Locale } from "../lib/routes";
 import assets from "../lib/collection.json";
-import { changeWorkspace, useCloudWorkspace } from "./cloud-workspace";
+import { useCloudWorkspace } from "./cloud-workspace";
 import { PageHeading } from "./shell";
 
 const types = [
@@ -21,15 +21,8 @@ const arabic: Record<number, string> = {
 
 const isId = (id: unknown): id is number => typeof id === "number" && assets.some((asset) => asset.id === id);
 
-export function Gallery({ locale, saved = false, limit, query = "" }: {
-  locale: Locale;
-  saved?: boolean;
-  limit?: number;
-  query?: string;
-}) {
-  const t = (en: string, ar: string) => pick(locale, en, ar);
-  const [filter, setFilter] = useState<string>("All assets");
-  const [localFavorites, setFavorites] = useLocalList("filuma-saved", isId, "faypik-saved");
+export function useFavorites() {
+  const [localFavorites, setFavorites] = useLocalList("filuma-saved", isId);
   const cloud = useCloudWorkspace();
   const favorites = cloud.data?.favorites ?? localFavorites;
   const [favoriteBusy, setFavoriteBusy] = useState(false);
@@ -41,10 +34,22 @@ export function Gallery({ locale, saved = false, limit, query = "" }: {
     }
     setFavoriteBusy(true);
     setStorageError(false);
-    try { await changeWorkspace({ action: "favorite", assetId: id, saved: !selected }); await cloud.reload(); }
+    try { await cloud.change({ action: "favorite", assetId: id, saved: !selected }); await cloud.reload(); }
     catch { setStorageError(true); }
     finally { setFavoriteBusy(false); }
   }
+  return { favorites, toggle, busy: favoriteBusy || cloud.loading || cloud.error, error: storageError || cloud.error };
+}
+
+export function Gallery({ locale, saved = false, limit, query = "" }: {
+  locale: Locale;
+  saved?: boolean;
+  limit?: number;
+  query?: string;
+}) {
+  const t = (en: string, ar: string) => pick(locale, en, ar);
+  const [filter, setFilter] = useState<string>("All assets");
+  const { favorites, toggle, busy, error } = useFavorites();
   const normalized = query.trim().toLocaleLowerCase();
   const visible = assets.filter((asset) =>
     (!saved || favorites.includes(asset.id))
@@ -57,7 +62,7 @@ export function Gallery({ locale, saved = false, limit, query = "" }: {
       {limit === undefined && <div className="filters" aria-label={t("Filter by asset type", "التصفية حسب نوع الأصل")}>
         {types.map(([name, translation]) => <button type="button" key={name} aria-pressed={filter === name} onClick={() => setFilter(name)}>{t(name, translation)}</button>)}
       </div>}
-      {(storageError || cloud.error) && <p role="alert" className="notice">{t("Favorites could not be updated.", "تعذّر تحديث المفضلة.")}</p>}
+      {error && <p role="alert" className="notice">{t("Favorites could not be updated.", "تعذّر تحديث المفضلة.")}</p>}
       {visible.length > 0 ? <div className="asset-grid">
         {visible.map((asset, index) => {
           const title = t(asset.title, arabic[asset.id]);
@@ -67,7 +72,7 @@ export function Gallery({ locale, saved = false, limit, query = "" }: {
               <div className="asset-image">
                 <Image src={asset.image} alt={title} fill loading={index === 0 ? "eager" : undefined} sizes="(max-width: 580px) 47vw, (max-width: 1100px) 33vw, 22vw" />
                 <button type="button" className="favorite" aria-label={`${selected ? t("Remove from favorites", "إزالة من المفضلة") : t("Save to favorites", "حفظ في المفضلة")} · ${title}`}
-                  aria-pressed={selected} disabled={favoriteBusy || cloud.loading || cloud.error} onClick={() => void toggle(asset.id, selected)}>
+                  aria-pressed={selected} disabled={busy} onClick={() => void toggle(asset.id, selected)}>
                   <Heart size={17} />
                 </button>
               </div>

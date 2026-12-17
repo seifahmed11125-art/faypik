@@ -1,12 +1,6 @@
 export const locales = ["en", "ar"] as const;
 export type Locale = (typeof locales)[number];
 
-export const groups = [
-  { label: ["Discover", "اكتشف"], routes: ["explore", "library", "prompts", "saved"] },
-  { label: ["Create", "إنشاء"], routes: ["image", "video", "campaign", "tools", "assistant"] },
-  { label: ["Workspace", "مساحة العمل"], routes: ["projects", "files", "generate", "models", "brand", "connections", "pricing", "billing", "account"] },
-] as const;
-
 export const routeLabels = {
   explore: ["Explore", "استكشف"],
   library: ["Asset Library", "مكتبة الأصول"],
@@ -14,9 +8,11 @@ export const routeLabels = {
   saved: ["My Assets", "المحفوظات"],
   image: ["Image Studio", "استوديو الصور"],
   video: ["Video Studio", "استوديو الفيديو"],
+  canvas: ["Creative Canvas", "لوحة التصميم"],
+  "image-tools": ["Free image tools", "أدوات الصور المجانية"],
   campaign: ["Campaign generator", "مولّد الحملات"],
   brand: ["Brand kit", "هوية العلامة"],
-  tools: ["AI Tools", "أدوات الذكاء الاصطناعي"],
+  tools: ["Creative tools", "أدوات الإبداع"],
   assistant: ["AI Assistant", "المساعد الذكي"],
   projects: ["Projects", "المشاريع"],
   generate: ["Generation history", "سجل التوليد"],

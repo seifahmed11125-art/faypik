@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
-import { reconcilePayment } from "../lib/server/billing";
+import { offers, reconcilePayment } from "../lib/server/billing";
 import { database } from "../lib/server/db";
 import { entitlement } from "../lib/server/entitlements";
 import { imageMime } from "../lib/server/files";
@@ -60,16 +60,21 @@ async function run() {
   const [{ id: pack }] = await db<{ id: string }[]>`insert into private.billing_offers
     (environment,kind,name,amount_minor,currency,credits,payment_method_id)
     values ('test','credits','Test credits',500,'EGP',15,12) returning id`;
+  await db`update private.billing_offers set enabled=true where id=${pack}`;
+  assert.ok((await offers("test")).some(o=>o.id===pack));
+  await db`update private.billing_offers set amount_minor=501 where id=${pack}`;
+  assert.ok(!(await offers("test")).some(o=>o.id===pack));
+  await db`update private.billing_offers set amount_minor=500 where id=${pack}`;
   const [{ id: pro }] = await db<{ id: string }[]>`insert into private.billing_offers
     (environment,kind,plan_id,name,amount_minor,currency,credits,period_days,payment_method_id,renewal_method_id,provider_plan_id)
-    values ('test','subscription','pro','Test Pro',900,'EGP',40,30,12,15,300) returning id`;
+    values ('test','subscription','starter','Test Starter',900,'EGP',40,30,12,15,300) returning id`;
   await db`insert into private.billing_orders
     (workspace_id,offer_id,environment,kind,amount_minor,currency,credits,payment_method_id,provider_order_id,consent_version)
     values (${workspace},${pack},'test','credits',500,'EGP',15,12,'341','test')`;
   const [{ id: order }] = await db<{ id: string }[]>`insert into private.billing_orders
     (workspace_id,offer_id,environment,kind,amount_minor,currency,credits,payment_method_id,provider_order_id,consent_version,
       entitlement,period_days,renewal_method_id,provider_plan_id)
-    values (${workspace},${pro},'test','subscription',900,'EGP',40,12,'342','test','pro',30,15,300) returning id`;
+    values (${workspace},${pro},'test','subscription',900,'EGP',40,12,'342','test','starter',30,15,300) returning id`;
   const settled = payment({ ...raw, is_live: false })!;
   await assert.rejects(() => reconcilePayment("test", { ...settled, amount: 501 }), { code: "payment_mismatch" });
   await reconcilePayment("live", settled);
@@ -82,7 +87,7 @@ async function run() {
   const sub: ProviderSubscription = { id: "1001", initial: first.id, plan: "300", amount: 900, days: 30, state: "active" };
   await assert.rejects(() => reconcilePayment("test", first, { ...sub, plan: "301" }), { code: "payment_requires_reconciliation" });
   await reconcilePayment("test", first, sub);
-  assert.equal((await entitlement(workspace, "test")).id, "pro");
+  assert.equal((await entitlement(workspace, "test")).id, "starter");
   assert.equal((await entitlement(workspace, "live")).id, "free");
 
   const renewal: Payment = { ...first, id: "2002", orderId: "343", method: "15", occurredAt: new Date(start.getTime() + 30 * 86400000) };
@@ -94,7 +99,7 @@ async function run() {
   assert.equal(after.available, 95);
   assert.equal(after.paid_through.getTime(), start.getTime() + 60 * 86400000);
   await db`update private.billing_subscriptions set state='canceled' where order_id=${order}`;
-  assert.equal((await entitlement(workspace, "test")).id, "pro");
+  assert.equal((await entitlement(workspace, "test")).id, "starter");
   await reconcilePayment("test", { ...renewal, paid: false, reversal: true }, sub);
   assert.equal((await entitlement(workspace, "test")).id, "free");
   assert.equal((await entitlement(workspace, "test")).paused, true);

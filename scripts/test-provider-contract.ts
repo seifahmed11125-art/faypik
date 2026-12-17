@@ -2,6 +2,8 @@
  * Provider contract check for advanced settings. No network, no paid call, no credentials.
  * Run: npm run test:provider
  */
+import { throws } from "node:assert/strict";
+import { executableRoute, providerRoute, contractVersion } from "../lib/server/provider-route";
 import { falBody, type ProviderJob } from "../lib/server/provider";
 
 const base: ProviderJob = {
@@ -31,7 +33,19 @@ assert(!("negative_prompt" in image), "FLUX payload never sends an unsupported n
 const edit = falBody({ ...base, model_id: "flux-edit", seed: 9 }, "data:image/png;base64,AAAA") as Record<string, unknown>;
 assert(edit.seed === 9 && typeof edit.image_url === "string", "image-to-image keeps seed and the reference input");
 
-const upscale = falBody({ ...base, model_id: "aura-sr" }, "data:image/png;base64,AAAA") as Record<string, unknown>;
+const upscale = falBody({ ...base, model_id: "aura-sr",ratio:"1:1" }, "data:image/png;base64,AAAA") as Record<string, unknown>;
 assert(!("seed" in upscale), "upscaling never sends a seed");
 
+for(const candidate of ["imagineart","pollinations","direct","cloudflare"]){
+  throws(()=>providerRoute(candidate,"flux-schnell"),{code:"provider_unavailable"});
+}
+throws(()=>providerRoute("fal","veo-fast"),{code:"provider_unavailable"});
+throws(()=>executableRoute("birefnet"),{code:"provider_unavailable"});
+throws(()=>falBody({...base,ratio:"1:1"}));
+throws(()=>falBody({...base,model_id:"flux-schnell",negative_prompt:"blur"}));
+throws(()=>falBody({...base,model_id:"flux-edit"}));
+assert(videoPlain.resolution==="480p" && videoPlain.num_frames===81 && videoPlain.frames_per_second===16,"exact video preset");
+assert(providerRoute("fal","wan-22").commercialAuthorized===false,"no commercial grant");
+assert(contractVersion("wan-22","a")!==contractVersion("wan-22","b"),"revision pinned");
+assert(contractVersion("flux-schnell","a")!==contractVersion("wan-22","a"),"route pinned");
 console.log("PROVIDER CONTRACT PASSED: advanced fields are sent only where supported.");

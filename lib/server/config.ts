@@ -9,8 +9,9 @@ export function commercialGeneration() {
 }
 
 export function mode(): Mode | null {
+  if (process.env.FAYPIK_GENERATION_KILL_SWITCH === "true") return null;
   if (process.env.FAYPIK_GENERATION_MODE === "sandbox" && process.env.NODE_ENV !== "production") return "sandbox";
-  if (process.env.FAYPIK_GENERATION_MODE === "live" && process.env.FAYPIK_LIVE_APPROVED === "true"
+  if (process.env.FAYPIK_GENERATION_MODE === "live" && process.env.FAYPIK_GENERATION_KILL_SWITCH === "false" && process.env.FAYPIK_LIVE_APPROVED === "true"
     && process.env.FAL_KEY && (commercialGeneration() || process.env.FAYPIK_LIVE_USER_IDS?.trim())) return "live";
   return null;
 }

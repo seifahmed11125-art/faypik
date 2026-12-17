@@ -1,4 +1,5 @@
 import { isModel, models, type ModelId } from "../generation";
+import { lockBudget } from "./financial-guard";
 import { approvedPrice, dispatchPaused } from "./prices";
 import { cancelSubscription } from "./billing";
 import { paymentEnvironment } from "./paymob";
@@ -112,10 +113,22 @@ export async function moderate(actor: string, body: Record<string, unknown>) {
       if (typeof cost !== "number" || !Number.isSafeInteger(cost) || cost < 0 || cost > 1_000_000_000) {
         throw new Problem(400, "invalid_request");
       }
-      const [row] = await tx<{ workspace_id: string }[]>`
-        update private.generation_jobs set verified_cost_microusd = ${cost}, usage_verified_at = now()
-        where id = ${id} and provider_request_id = ${ref} and mode = 'live' returning workspace_id`;
-      workspace = row?.workspace_id;
+      // Two matching terminal-cost attestations against the same provider ID.
+      // An adjustment (including a refund) starts a new independent review.
+      await lockBudget(tx);
+      const [row]=await tx`select workspace_id,cost_proposer,cost_proposal,cost_confirmer,verified_cost_microusd
+        from private.generation_jobs where id=${id} and provider_request_id=${ref} and mode='live'
+        and finished_at is not null and state in ('failed','canceled','succeeded') for update`;
+      if(!row) throw new Problem(404,"resource_not_found");
+      if(row.cost_confirmer && row.verified_cost_microusd===cost) return;
+      if(row.cost_proposal===cost && row.cost_proposer!==actor){
+        await tx`update private.generation_jobs set verified_cost_microusd=${cost},usage_verified_at=clock_timestamp(),
+          cost_confirmer=${actor},cost_proposal=null,exposure_floor=0 where id=${id}`;
+      } else {
+        await tx`update private.generation_jobs set cost_proposal=${cost},cost_proposer=${actor},
+          cost_confirmer=null,exposure_floor=greatest(exposure_floor,${cost}) where id=${id}`;
+      }
+      workspace=row.workspace_id;
     } else throw new Problem(400, "invalid_request");
     if (!workspace) throw new Problem(404, "resource_not_found");
     await tx`insert into private.audit_events(actor_id,workspace_id,action,resource_id) values (${actor},${workspace},${action},${id})`;
