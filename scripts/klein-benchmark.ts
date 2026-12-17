@@ -36,15 +36,7 @@ async function reserveOnce({scope,permit,maximum}:Approval,folder:string) {
 
   // Lock first. An empty/partial receipt or failed SQL commit still burns this
   // attempt. No automatic deletion, retries or implied proof of dispatch.
-  await mkdir(folder,{recursive:true,mode:0o700});
-  const receipt=await open(join(folder,"klein-4b-1024-v1.json"),"wx",0o600);
-  try {
-    await receipt.writeFile(JSON.stringify({
-      preset:KLEIN,width:1024,height:1024,maximum,lockedAt:new Date().toISOString(),
-      permitDigest:createHash("sha256").update(permit).digest("hex"),state:"attempt-locked",
-    })+"\n");
-    await receipt.sync();
-  } finally { await receipt.close(); }
+  await lockAttempt(folder,permit,{maximum});
 
   // Recheck eligibility, fresh evidence, UTC window, shared budget, active
   // holds and permit under the existing account lock. Never release on ambiguity.
@@ -62,4 +54,17 @@ export function rehearseReservation(approval:Approval,folder:string) {
      process.env.SUPABASE_SERVICE_ROLE_KEY!=="mock")
     throw new Error("synthetic_fixture_required");
   return reserveOnce(approval,folder);
+}
+
+export async function lockAttempt(folder:string,permit:string,
+  exposure:{maximum:number}|{reserved:number;observedAt:number;used:number;withheld:number}) {
+  await mkdir(folder,{recursive:true,mode:0o700});
+  const receipt=await open(join(folder,"klein-4b-1024-v1.json"),"wx",0o600);
+  try {
+    await receipt.writeFile(JSON.stringify({
+      preset:KLEIN,width:1024,height:1024,...exposure,lockedAt:new Date().toISOString(),
+      permitDigest:createHash("sha256").update(permit).digest("hex"),state:"attempt-locked",
+    })+"\n");
+    await receipt.sync();
+  } finally { await receipt.close(); }
 }
